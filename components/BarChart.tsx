@@ -64,14 +64,14 @@ export function BarChart({
         })}
         <line className="chart-grid" x1={padL} x2={w - padL} y1={plotH} y2={plotH} />
       </svg>
-      <figcaption className="chart-legend" style={{ marginTop: 6 }}>
+      <figcaption className="chart-legend">
         <span>
-          <span className="swatch" style={{ background: "var(--signal)" }} />
+          <span className="swatch swatch-signal" />
           {labelA}
         </span>
         {labelB ? (
           <span>
-            <span className="swatch" style={{ background: "var(--amber)" }} />
+            <span className="swatch swatch-amber" />
             {labelB}
           </span>
         ) : null}

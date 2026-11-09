@@ -74,7 +74,7 @@ export function ScheduleGrid({
                         {c?.hostId ? (
                           <>
                             <span className="cell-host">
-                              <span className="avatar" style={{ width: 20, height: 20, fontSize: "0.6rem" }}>
+                              <span className="avatar avatar-sm">
                                 {c.hostInitials}
                               </span>
                               {c.hostName}

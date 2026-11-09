@@ -29,7 +29,7 @@
 }
 
 .auth-note {
-  border-top: 1px solid rgba(255, 255, 255, 0.16);
+  border-top: 1px solid var(--veil-line-strong);
   padding-top: 14px;
   font-size: 0.82rem;
   color: var(--on-ink-law);

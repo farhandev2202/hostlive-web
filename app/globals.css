@@ -51,7 +51,7 @@ a:hover {
 :focus-visible {
   outline: 2px solid var(--signal);
   outline-offset: 2px;
-  border-radius: 2px;
+  border-radius: var(--r-xs);
 }
 
 .skip {
@@ -60,7 +60,7 @@ a:hover {
   top: -60px;
   z-index: 60;
   padding: 9px 14px;
-  border-radius: 7px;
+  border-radius: var(--r-base);
   background: var(--slab);
   color: var(--on-ink);
   font-size: 0.85rem;
@@ -94,7 +94,7 @@ textarea {
 
 .shell {
   display: grid;
-  grid-template-columns: 232px 1fr;
+  grid-template-columns: var(--sidebar-w) 1fr;
   min-height: 100vh;
 }
 
@@ -126,7 +126,7 @@ textarea {
 .brand-mark {
   width: 30px;
   height: 30px;
-  border-radius: 8px;
+  border-radius: var(--r-lg);
   background: var(--onair);
   color: var(--on-accent);
   display: grid;
@@ -165,20 +165,20 @@ textarea {
   align-items: center;
   gap: 10px;
   padding: 8px 10px;
-  border-radius: 7px;
+  border-radius: var(--r-base);
   color: var(--on-ink-law);
   font-size: 0.875rem;
   white-space: nowrap;
 }
 
 .nav-link:hover {
-  background: rgba(255, 255, 255, 0.07);
+  background: var(--veil);
   text-decoration: none;
   color: var(--on-ink);
 }
 
 .nav-link[aria-current="page"] {
-  background: rgba(255, 255, 255, 0.11);
+  background: var(--veil-active);
   color: var(--on-ink);
   font-weight: 500;
   box-shadow: inset 2px 0 0 var(--onair);
@@ -213,7 +213,7 @@ textarea {
 
 .sidebar-foot {
   margin-top: auto;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  border-top: 1px solid var(--veil-line);
   padding-top: 12px;
   display: flex;
   flex-direction: column;
@@ -241,8 +241,14 @@ textarea {
 }
 
 .avatar.on-ink {
-  background: rgba(255, 255, 255, 0.15);
+  background: color-mix(in srgb, var(--on-ink) 15%, transparent);
   color: var(--on-ink);
+}
+
+.avatar-sm {
+  width: 20px;
+  height: 20px;
+  font-size: 0.6rem;
 }
 
 .who-name {
@@ -259,8 +265,8 @@ textarea {
 .logout-btn {
   width: 100%;
   padding: 7px 10px;
-  border-radius: 7px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: var(--r-base);
+  border: 1px solid var(--veil-line-strong);
   background: transparent;
   color: var(--on-ink-law);
   font-size: 0.8rem;
@@ -269,7 +275,7 @@ textarea {
 }
 
 .logout-btn:hover {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--veil);
   color: var(--on-ink);
 }
 

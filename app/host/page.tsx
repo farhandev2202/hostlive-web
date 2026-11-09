@@ -188,7 +188,7 @@ export default async function HostPage({
               <SubmitButton className="btn btn-primary" pendingLabel="Memproses…">Mulai sesi</SubmitButton>
             </form>
             {used.size > 0 ? (
-              <p className="small muted" style={{ marginTop: 12 }}>
+              <p className="small muted used-today">
                 Terpakai hari ini:{" "}
                 {[...used].map((k) => {
                   const i = k.indexOf(":");

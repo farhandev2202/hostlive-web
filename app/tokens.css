@@ -36,7 +36,24 @@
   --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
   --font-serif: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia, serif;
 
+  --r-xs: 2px;
+  --r-sm: 5px;
+  --r-md: 6px;
+  --r-base: 7px;
+  --r-lg: 8px;
+  --r-xl: 10px;
+  --r-2xl: 12px;
+  --r-pill: 999px;
+
   --sidebar-w: 232px;
+
+  /* translucent overlays on --slab; identical in both schemes */
+  --veil: rgba(255, 255, 255, 0.08);
+  --veil-active: rgba(255, 255, 255, 0.11);
+  --veil-line: rgba(255, 255, 255, 0.1);
+  --veil-line-strong: rgba(255, 255, 255, 0.16);
+  --scrim: rgba(16, 26, 22, 0.42);
+  --shadow-dialog: 0 20px 48px rgba(16, 26, 22, 0.24);
 }
 
 @media (prefers-color-scheme: dark) {
