@@ -1,0 +1,90 @@
+.auth-wrap {
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: 1.05fr 1fr;
+}
+
+.auth-aside {
+  background: var(--ink);
+  color: var(--on-ink);
+  padding: 46px 44px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  justify-content: center;
+}
+
+.auth-brand {
+  font-family: var(--font-serif);
+  font-size: 1.5rem;
+  color: var(--on-ink);
+}
+
+.auth-lede {
+  font-family: var(--font-serif);
+  font-size: 1.45rem;
+  line-height: 1.35;
+  max-width: 24ch;
+  color: #fff;
+}
+
+.auth-note {
+  border-top: 1px solid rgba(255, 255, 255, 0.16);
+  padding-top: 14px;
+  font-size: 0.82rem;
+  color: var(--on-ink-law);
+  font-variant-numeric: tabular-nums;
+}
+
+.auth-note-label {
+  display: block;
+  font-size: 0.7rem;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--on-ink-dim);
+  margin-bottom: 6px;
+}
+
+.auth-main {
+  display: grid;
+  place-items: center;
+  padding: 32px;
+}
+
+.auth-card {
+  width: 100%;
+  max-width: 360px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.auth-title {
+  font-family: var(--font-serif);
+  font-size: 1.55rem;
+}
+
+.auth-sub {
+  font-size: 0.86rem;
+  color: var(--muted);
+  margin-top: -10px;
+}
+
+.auth-switch {
+  font-size: 0.82rem;
+}
+
+@media (max-width: 820px) {
+  .auth-wrap {
+    grid-template-columns: 1fr;
+  }
+
+  .auth-aside {
+    padding: 28px 22px;
+  }
+
+  .auth-lede {
+    font-size: 1.15rem;
+    max-width: none;
+  }
+}
