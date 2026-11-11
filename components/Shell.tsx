@@ -87,7 +87,7 @@ export function Shell({
           {actions}
         </Topbar>
         <div className="content" id="konten">{children}</div>
-        <footer className="page-foot">Hostlive Dashboard v0.6.0 · Waktu Asia/Jakarta</footer>
+        <footer className="page-foot">Hostlive Dashboard v0.7.0 · Waktu Asia/Jakarta</footer>
       </main>
     </div>
   );
