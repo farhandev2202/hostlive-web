@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { toggleHost, updateHost } from "@/lib/accounts";
+import { deleteHost, toggleHost, updateHost } from "@/lib/accounts";
 import { adminGuard } from "@/lib/guard";
 import { back } from "@/lib/redirect";
 import { userById } from "@/lib/queries";
@@ -17,6 +17,20 @@ export async function POST(req: Request) {
     const res = toggleHost(id);
     if (!res.ok) return back(req, target, "err", res.err);
     return back(req, "/dashboard/hosts", "msg", "Status host diperbarui.");
+  }
+
+  if (action === "delete") {
+    const name = userById(id)?.name ?? "Host";
+    const res = deleteHost(id);
+    if (!res.ok) return back(req, "/dashboard/hosts", "err", res.err);
+    return back(
+      req,
+      "/dashboard/hosts",
+      "msg",
+      res.archived
+        ? `${name} diarsipkan. Riwayat sesinya tetap ada di laporan.`
+        : `${name} dihapus.`,
+    );
   }
 
   const password = String(form.get("password") ?? "");

@@ -38,20 +38,20 @@
   flex-wrap: wrap;
 }
 
+/* Strip statistik gaya logbook: garis atas tebal, pembatas rambut, tanpa kotak per kartu. */
 .grid-stats {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 13px;
+  gap: 0 26px;
+  border-top: 1px solid var(--rule-strong);
 }
 
 .stat {
-  background: var(--panel);
-  border: 1px solid var(--rule);
-  border-radius: var(--r-xl);
-  padding: 14px 16px 12px;
   display: flex;
   flex-direction: column;
   gap: 2px;
+  padding: 11px 0 12px;
+  border-bottom: 1px solid var(--rule);
 }
 
 .stat-label {
@@ -65,6 +65,7 @@
   font-weight: 600;
   letter-spacing: -0.01em;
   font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }
 
 .stat-note {
@@ -443,4 +444,70 @@ table.data tfoot td {
 
 .serif {
   font-family: var(--font-serif);
+}
+
+/* HP: input 16px mencegah Safari iOS zoom otomatis; target sentuh 44px */
+@media (max-width: 600px) {
+  .btn {
+    min-height: 44px;
+  }
+
+  .btn-sm {
+    min-height: 36px;
+  }
+
+  .date-nav input[type="date"],
+  input[type="text"],
+  input[type="email"],
+  input[type="password"],
+  input[type="number"],
+  input[type="date"],
+  input[type="month"],
+  select,
+  textarea {
+    font-size: 1rem;
+  }
+
+  select,
+  input[type="text"],
+  input[type="email"],
+  input[type="password"],
+  input[type="number"],
+  input[type="date"],
+  input[type="month"] {
+    min-height: 44px;
+  }
+
+  .grid-stats {
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 0 18px;
+  }
+
+  .stat {
+    padding: 9px 0 10px;
+  }
+
+  .stat-label {
+    font-size: 0.72rem;
+  }
+
+  .stat-value {
+    font-size: 1.15rem;
+  }
+
+  .stat-note {
+    font-size: 0.72rem;
+  }
+
+  table.data th,
+  table.data td {
+    padding: 8px 10px;
+  }
+}
+
+/* Kolom sekunder disembunyikan di layar sempit; sisanya tetap bisa digeser dalam .table-wrap */
+@media (max-width: 700px) {
+  .col-optional {
+    display: none;
+  }
 }

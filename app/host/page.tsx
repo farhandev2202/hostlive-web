@@ -72,55 +72,62 @@ export default async function HostPage({
       <FlashBox flash={f} />
 
       {open?.status === "berjalan" ? (
-        <section className="live-card">
+        <section className={`live-card${cover ? " live-card-covered" : ""}`}>
+          <div className="live-card-head">
+            {cover ? (
+              <span className="badge badge-wait">
+                <span className="dot" aria-hidden="true" /> Dibackup {cover.host}
+              </span>
+            ) : (
+              <span className="badge badge-onair">
+                <span className="dot dot-pulse" aria-hidden="true" /> Sedang live
+              </span>
+            )}
+            {open.cover_of ? <span className="badge badge-wait">Backup</span> : null}
+            <span className="live-slot">
+              Slot {open.slot_start}–{open.slot_end}
+            </span>
+          </div>
+
           <div className="live-card-main">
-            <div className="row">
-              {cover ? (
-                <span className="badge badge-wait">Dibackup {cover.host}</span>
-              ) : (
-                <span className="badge badge-live">
-                  <span className="dot dot-pulse" aria-hidden="true" /> Sedang live
-                </span>
-              )}
-              {open.cover_of ? <span className="badge badge-wait">Backup</span> : null}
-            </div>
             <h2 className="live-studio">{studioName(open.studio_id)}</h2>
-            {open.cover_of ? (
-              <p className="muted small">
-                Menggantikan {coverTargetName ?? "host lain"} sejak {jakartaTime(open.started_at)}.
-              </p>
-            ) : null}
-            <p className="muted small">
-              Slot {open.slot_start}–{open.slot_end} · mulai {jakartaTime(open.started_at)}
+            <p className="live-meta">
+              {open.cover_of
+                ? `Menggantikan ${coverTargetName ?? "host lain"} · mulai ${jakartaTime(open.started_at)}`
+                : `Mulai ${jakartaTime(open.started_at)}`}
             </p>
+          </div>
+
+          <div className="live-card-foot">
             <div className="live-clock" id={`durasi-${open.id}`}>
+              <span className="live-clock-label">Durasi live</span>
               <LiveTimer startedAt={open.started_at} />
             </div>
-          </div>
-          <div className="live-card-side">
-            {cover ? (
-              <p className="muted small">
-                Live kamu ditutup sementara oleh {cover.host}. Kamu live lagi otomatis setelah backup
-                selesai.
-              </p>
-            ) : open.cover_of ? (
-              <>
-                <StopForm
-                  sessionId={open.id}
-                  label="Selesai backup"
-                  title="Selesai backup?"
-                  confirmLabel="Ya, selesai"
-                  message="Host utama akan kembali live setelah backup selesai."
-                  danger={false}
-                />
-                <p className="muted small">Durasi backup dihitung terpisah dari sesi host utama.</p>
-              </>
-            ) : (
-              <>
-                <StopForm sessionId={open.id} />
-                <p className="muted small">Durasi dihitung dari waktu mulai aktual.</p>
-              </>
-            )}
+            <div className="live-card-side">
+              {cover ? (
+                <p className="live-note">
+                  Live kamu ditutup sementara oleh {cover.host}. Kamu live lagi otomatis setelah backup
+                  selesai.
+                </p>
+              ) : open.cover_of ? (
+                <>
+                  <StopForm
+                    sessionId={open.id}
+                    label="Selesai backup"
+                    title="Selesai backup?"
+                    confirmLabel="Ya, selesai"
+                    message="Host utama akan kembali live setelah backup selesai."
+                    danger={false}
+                  />
+                  <p className="live-note">Durasi backup dihitung terpisah dari sesi host utama.</p>
+                </>
+              ) : (
+                <>
+                  <StopForm sessionId={open.id} />
+                  <p className="live-note">Durasi dihitung dari waktu mulai aktual.</p>
+                </>
+              )}
+            </div>
           </div>
         </section>
       ) : null}
@@ -235,14 +242,14 @@ export default async function HostPage({
                 <tr>
                   <th scope="col">Tanggal</th>
                   <th scope="col">Studio</th>
-                  <th scope="col">Slot</th>
-                  <th scope="col">Live aktual</th>
+                  <th scope="col" className="col-optional">Slot</th>
+                  <th scope="col" className="col-optional">Live aktual</th>
                   <th scope="col">Durasi</th>
                   <th scope="col" className="num">Viewers</th>
                   <th scope="col" className="num">GMV</th>
                   <th scope="col" className="num">Komisi</th>
                   <th scope="col" className="num">Closing</th>
-                  <th scope="col">Verifikasi</th>
+                  <th scope="col" className="col-optional">Verifikasi</th>
                 </tr>
               </thead>
               <tbody>
@@ -260,8 +267,8 @@ export default async function HostPage({
                           </>
                         ) : null}
                       </td>
-                      <td className="num">{s.slot_start}</td>
-                      <td className="num">
+                      <td className="num col-optional">{s.slot_start}</td>
+                      <td className="num col-optional">
                         {jakartaTime(s.started_at)}–{jakartaTime(s.ended_at)}
                       </td>
                       <td className="num">{fmtDuration((s.ended_at ?? 0) - s.started_at)}</td>
@@ -269,7 +276,9 @@ export default async function HostPage({
                       <td className="num">{isCover ? "—" : fmtRp(s.gmv)}</td>
                       <td className="num">{isCover ? "—" : fmtRp(s.commission)}</td>
                       <td className="num">{isCover ? "—" : fmtNum(s.closings)}</td>
-                      <td>{isCover ? <span className="small muted">—</span> : <VerifyBadge verified={s.verified} />}</td>
+                      <td className="col-optional">
+                        {isCover ? <span className="small muted">—</span> : <VerifyBadge verified={s.verified} />}
+                      </td>
                     </tr>
                   );
                 })}

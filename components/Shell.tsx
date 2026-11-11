@@ -12,9 +12,10 @@ const ADMIN_NAV: NavItem[] = [
   { href: "/dashboard/reports", label: "Rekap bulanan", icon: "▤" },
 ];
 
+// Label pendek agar 3 menu muat satu baris di HP; judul halaman tetap panjang.
 const HOST_NAV: NavItem[] = [
-  { href: "/host", label: "Sesi saya", icon: "◉" },
-  { href: "/host/performa", label: "Performa saya", icon: "▤" },
+  { href: "/host", label: "Sesi", icon: "◉" },
+  { href: "/host/performa", label: "Performa", icon: "▤" },
   { href: "/host/profil", label: "Profil", icon: "◍" },
 ];
 

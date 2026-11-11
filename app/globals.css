@@ -11,6 +11,10 @@
   box-sizing: border-box;
 }
 
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
 body {
   margin: 0;
   background: var(--paper);
@@ -95,7 +99,7 @@ textarea {
 .shell {
   display: grid;
   grid-template-columns: var(--sidebar-w) 1fr;
-  min-height: 100vh;
+  min-height: 100dvh;
 }
 
 .sidebar {
@@ -376,5 +380,85 @@ textarea {
   .content,
   .topbar {
     padding-inline: 16px;
+  }
+}
+
+/* HP: satu bar navigasi yang menempel; topbar ikut scroll agar layar tidak tertutup */
+@media (max-width: 600px) {
+  .shell {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .main {
+    flex: 1;
+  }
+
+  .sidebar {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    flex-wrap: nowrap;
+    align-items: center;
+    min-height: 52px;
+    padding: 4px 8px;
+    gap: 2px;
+  }
+
+  .brand {
+    padding: 0;
+    margin-right: 4px;
+  }
+
+  .brand-name {
+    display: none;
+  }
+
+  .nav-link {
+    flex: 1 1 auto;
+    justify-content: center;
+    min-height: 44px;
+    padding: 6px 8px;
+  }
+
+  .nav-icon {
+    display: none;
+  }
+
+  .sidebar-foot {
+    margin-left: auto;
+  }
+
+  .logout-btn {
+    min-height: 40px;
+    padding: 6px 10px;
+  }
+
+  .topbar {
+    position: static;
+    padding: 10px 14px;
+  }
+
+  .topbar h1 {
+    font-size: 1.15rem;
+  }
+
+  .content {
+    padding: 16px 14px calc(44px + env(safe-area-inset-bottom));
+  }
+}
+
+/* Layar sangat sempit: label tetap ditampilkan, jarak dirapatkan agar muat satu baris */
+@media (max-width: 380px) {
+  .nav-link {
+    padding: 6px;
+  }
+
+  .brand {
+    margin-right: 0;
+  }
+
+  .logout-btn {
+    padding: 6px 8px;
   }
 }

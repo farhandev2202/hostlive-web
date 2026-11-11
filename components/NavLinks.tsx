@@ -21,12 +21,13 @@ export function NavLinks({ items }: { items: NavItem[] }) {
             key={item.href}
             href={item.href}
             className="nav-link"
+            aria-label={item.label}
             aria-current={active ? "page" : undefined}
           >
             <span className="nav-icon" aria-hidden="true">
               {item.icon}
             </span>
-            {item.label}
+            <span className="nav-label">{item.label}</span>
             <Pending />
           </Link>
         );

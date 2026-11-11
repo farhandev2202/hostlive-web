@@ -11,8 +11,8 @@ export function studios(): Studio[] {
 
 export function hosts(onlyActive = false): User[] {
   const sql = onlyActive
-    ? "SELECT * FROM users WHERE role = 'host' AND active = 1 ORDER BY name"
-    : "SELECT * FROM users WHERE role = 'host' ORDER BY active DESC, name";
+    ? "SELECT * FROM users WHERE role = 'host' AND active = 1 AND archived = 0 ORDER BY name"
+    : "SELECT * FROM users WHERE role = 'host' AND archived = 0 ORDER BY active DESC, name";
   return plain(db().prepare(sql).all() as User[]);
 }
 

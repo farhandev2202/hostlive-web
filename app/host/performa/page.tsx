@@ -71,19 +71,16 @@ export default async function Page({
       <div className="grid-stats">
         <Stat label="Sesi utama" value={fmtNum(summary.sessions)} />
         <Stat label="Sesi backup" value={fmtNum(summary.backupSessions)} />
-        <Stat label="Jam utama" value={fmtMinutes(summary.minutes)} />
-        <Stat label="Jam backup" value={fmtMinutes(summary.backupMinutes)} />
         <Stat
           label="Total jam kerja"
           value={fmtMinutes(summary.minutes + summary.backupMinutes)}
           note={`${fmtMinutes(summary.minutes)} utama + ${fmtMinutes(summary.backupMinutes)} backup`}
         />
-        <Stat label="GMV" value={fmtRp(summary.gmv)} />
+        <Stat label="GMV" value={fmtRp(summary.gmv)} note={`Rata-rata ${fmtRp(avgGmv)} per sesi`} />
         <Stat label="Estimasi komisi" value={fmtRp(summary.commission)} />
-        <Stat label="Viewers" value={fmtNum(summary.viewers)} />
         <Stat label="Closing" value={fmtNum(summary.closings)} />
+        <Stat label="Viewers" value={fmtNum(summary.viewers)} />
         <Stat label="Terverifikasi" value={`${verifiedPct}%`} note={`${summary.verified} dari ${summary.sessions} sesi utama`} />
-        <Stat label="Rata-rata GMV/sesi utama" value={fmtRp(avgGmv)} />
       </div>
 
       <div className="split">
@@ -108,32 +105,32 @@ export default async function Page({
               <thead>
                 <tr>
                   <th scope="col">Tanggal</th>
-                  <th scope="col" className="num">Sesi utama</th>
-                  <th scope="col" className="num">Sesi backup</th>
+                  <th scope="col" className="num col-optional">Sesi utama</th>
+                  <th scope="col" className="num col-optional">Sesi backup</th>
                   <th scope="col" className="num">Jam utama</th>
                   <th scope="col" className="num">Jam backup</th>
                   <th scope="col" className="num">Total jam</th>
-                  <th scope="col" className="num">Viewers</th>
+                  <th scope="col" className="num col-optional">Viewers</th>
                   <th scope="col" className="num">GMV</th>
-                  <th scope="col" className="num">Komisi</th>
+                  <th scope="col" className="num col-optional">Komisi</th>
                   <th scope="col" className="num">Closing</th>
-                  <th scope="col" className="num">Terverifikasi</th>
+                  <th scope="col" className="num col-optional">Terverifikasi</th>
                 </tr>
               </thead>
               <tbody>
                 {days.map((d) => (
                   <tr key={d.date}>
                     <td className="num">{fmtDate(d.date)}</td>
-                    <td className="num">{d.sessions}</td>
-                    <td className="num">{d.backupSessions}</td>
+                    <td className="num col-optional">{d.sessions}</td>
+                    <td className="num col-optional">{d.backupSessions}</td>
                     <td className="num">{fmtMinutes(d.minutes)}</td>
                     <td className="num">{fmtMinutes(d.backupMinutes)}</td>
                     <td className="num">{fmtMinutes(d.minutes + d.backupMinutes)}</td>
-                    <td className="num">{fmtNum(d.viewers)}</td>
+                    <td className="num col-optional">{fmtNum(d.viewers)}</td>
                     <td className="num">{fmtRp(d.gmv)}</td>
-                    <td className="num">{fmtRp(d.commission)}</td>
+                    <td className="num col-optional">{fmtRp(d.commission)}</td>
                     <td className="num">{fmtNum(d.closings)}</td>
-                    <td className="num">
+                    <td className="num col-optional">
                       {d.verified}/{d.sessions}
                     </td>
                   </tr>

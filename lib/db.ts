@@ -11,6 +11,8 @@ export type User = {
   initials: string;
   role: "host" | "admin";
   active: number;
+  /** Disembunyikan dari daftar host; riwayat sesi tetap utuh. */
+  archived: number;
 };
 
 export type Studio = { id: number; name: string };
@@ -49,7 +51,8 @@ CREATE TABLE IF NOT EXISTS users (
   name TEXT NOT NULL,
   initials TEXT NOT NULL,
   role TEXT NOT NULL CHECK (role IN ('host','admin')),
-  active INTEGER NOT NULL DEFAULT 1
+  active INTEGER NOT NULL DEFAULT 1,
+  archived INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS sessions (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -76,8 +79,11 @@ CREATE TABLE IF NOT EXISTS auth_sessions (
 );
 `;
 
-/** v10: backup = sesi penutup atas sesi live yang sedang berjalan. */
-export const DB_VERSION = 10;
+/**
+ * v10: backup = sesi penutup atas sesi live yang sedang berjalan.
+ * v11: host bisa diarsipkan (disembunyikan dari daftar) tanpa menghapus riwayat.
+ */
+export const DB_VERSION = 11;
 
 function initialsOf(name: string): string {
   return name
@@ -115,6 +121,13 @@ export function db(): DatabaseSync {
   conn = new DatabaseSync(file);
   conn.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;");
   conn.exec(SCHEMA);
+
+  const userCols = new Set(
+    (conn.prepare("PRAGMA table_info(users)").all() as { name: string }[]).map((c) => c.name),
+  );
+  if (!userCols.has("archived")) {
+    conn.exec("ALTER TABLE users ADD COLUMN archived INTEGER NOT NULL DEFAULT 0");
+  }
 
   const cols = new Set(
     (conn.prepare("PRAGMA table_info(sessions)").all() as { name: string }[]).map((c) => c.name),

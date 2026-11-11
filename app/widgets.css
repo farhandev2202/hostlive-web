@@ -10,36 +10,78 @@
   }
 }
 
+/* Kartu live: slab editorial — status, headline serif, garis rambut, lalu timer + aksi. */
 .live-card {
   display: flex;
-  gap: 24px;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
+  flex-direction: column;
+  gap: 10px;
   background: var(--slab);
   color: var(--on-ink);
   border-radius: var(--r-2xl);
-  padding: 22px 24px;
+  padding: 20px 24px 22px;
   border-left: 4px solid var(--onair);
 }
 
-.live-card-main {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+/* Saat dibackup host bukan sedang on air: aksen merah diganti amber (menunggu). */
+.live-card-covered {
+  border-left-color: var(--amber);
 }
 
 .live-card .muted {
   color: var(--on-ink-dim);
 }
 
+.live-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.live-slot {
+  margin-left: auto;
+  font-size: 0.77rem;
+  color: var(--on-ink-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.live-card-main {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
 .live-studio {
   font-family: var(--font-serif);
   font-size: 1.7rem;
   color: var(--on-ink);
+  line-height: 1.15;
+}
+
+.live-meta {
+  padding-top: 10px;
+  border-top: 1px solid var(--veil-line);
+  font-size: 0.85rem;
+  color: var(--on-ink-law);
+  font-variant-numeric: tabular-nums;
+}
+
+.live-card-foot {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+  padding-top: 16px;
+  border-top: 1px solid var(--veil-line);
 }
 
 .live-clock {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
   font-family: var(--font-serif);
   font-size: 2.6rem;
   font-variant-numeric: tabular-nums;
@@ -47,16 +89,67 @@
   line-height: 1;
 }
 
+.live-clock-label {
+  font-family: var(--font-sans);
+  font-size: 0.72rem;
+  color: var(--on-ink-dim);
+  letter-spacing: 0;
+  line-height: 1.4;
+}
+
 .live-card-side {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  align-items: flex-end;
+  gap: 10px;
+  align-items: stretch;
+  min-width: 200px;
+}
+
+.live-note {
+  font-size: 0.78rem;
+  line-height: 1.5;
+  color: var(--on-ink-dim);
+  max-width: 32ch;
 }
 
 .live-timer {
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.01em;
+}
+
+/* HP: tombol aksi turun ke bawah timer dan selebar kartu supaya mudah dijangkau */
+@media (max-width: 600px) {
+  .live-card {
+    gap: 12px;
+    padding: 18px;
+  }
+
+  .live-slot {
+    margin-left: 0;
+  }
+
+  .live-card-foot {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
+  }
+
+  .live-card-side {
+    width: 100%;
+  }
+
+  .live-card-side > form,
+  .live-card-side .btn {
+    width: 100%;
+  }
+
+  .live-note {
+    max-width: none;
+  }
+
+  .live-clock {
+    overflow-wrap: anywhere;
+  }
 }
 
 /* modal pakai <dialog> native agar tanpa JS framework */

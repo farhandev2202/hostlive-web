@@ -3,8 +3,13 @@ import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 
 // lib/*.ts memakai import tanpa ekstensi (gaya Next); Node butuh .ts saat dites langsung.
+const nextStub = new URL("./stubs/next.ts", import.meta.url).href;
+
 registerHooks({
   resolve(specifier, context, nextResolve) {
+    if (specifier === "next/headers" || specifier === "next/navigation") {
+      return { url: nextStub, shortCircuit: true };
+    }
     if (specifier.startsWith(".") && !/\.[a-z]+$/i.test(specifier)) {
       try {
         return nextResolve(`${specifier}.ts`, context);
@@ -24,12 +29,15 @@ const {
   backupStats,
   coveredBy,
   dailyAggregate,
+  hosts,
   liveSessions,
   liveTargets,
   openSessionOf,
   studioBusy,
 } = await import("../lib/queries.ts");
 const { monthRange } = await import("../lib/time.ts");
+const { createHost, deleteHost } = await import("../lib/accounts.ts");
+const { db } = await import("../lib/db.ts");
 
 const HOST1 = 2;
 const HOST2 = 3;
@@ -111,4 +119,22 @@ test("satu sesi induk hanya boleh punya satu cover aktif", () => {
   const second = startCover(HOST3, primary.id, at(1));
   assert.equal(second.ok, false);
   assert.match(second.ok ? "" : second.err, /sudah sedang dibackup/);
+});
+
+test("hapus host: tanpa riwayat hilang permanen, dengan riwayat diarsipkan", () => {
+  assert.deepEqual(createHost("Host Baru", "host-baru@hostlive.id", "rahasia1"), { ok: true });
+  const baru = db()
+    .prepare("SELECT id FROM users WHERE email = ?")
+    .get("host-baru@hostlive.id") as { id: number };
+
+  assert.deepEqual(deleteHost(baru.id), { ok: true, archived: false });
+  assert.equal(db().prepare("SELECT id FROM users WHERE id = ?").get(baru.id), undefined);
+
+  assert.deepEqual(deleteHost(HOST1), { ok: true, archived: true });
+  const archived = db().prepare("SELECT active, archived FROM users WHERE id = ?").get(HOST1) as {
+    active: number;
+    archived: number;
+  };
+  assert.deepEqual({ ...archived }, { active: 0, archived: 1 });
+  assert.equal(hosts().some((h) => h.id === HOST1), false, "host diarsipkan tidak tampil di daftar");
 });

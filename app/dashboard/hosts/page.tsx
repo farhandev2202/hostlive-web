@@ -110,6 +110,18 @@ export default async function Page({
                             {h.active === 1 ? "Nonaktifkan" : "Aktifkan"}
                           </ConfirmButton>
                         </form>
+                        <form action="/api/admin/host/update" method="post">
+                          <input type="hidden" name="action" value="delete" />
+                          <input type="hidden" name="id" value={h.id} />
+                          <ConfirmButton
+                            className="btn btn-sm btn-ghost"
+                            title="Hapus host dari daftar?"
+                            message={`Hapus ${h.name} dari daftar? Host tanpa riwayat sesi dihapus permanen. Host yang sudah punya riwayat diarsipkan dan tetap muncul di laporan.`}
+                            confirmLabel="Ya, hapus"
+                          >
+                            Hapus
+                          </ConfirmButton>
+                        </form>
                       </td>
                     </tr>
                   );
@@ -121,7 +133,9 @@ export default async function Page({
       </Panel>
 
       <p className="small muted">
-        Host nonaktif tetap tampil di laporan dan riwayat, tetapi tidak bisa memulai live baru.
+        Host nonaktif tetap tampil di laporan dan riwayat, tetapi tidak bisa memulai live baru. Host
+        yang dihapus tanpa riwayat sesi benar-benar hilang; yang punya riwayat diarsipkan dan tidak
+        lagi tampil di daftar ini.
       </p>
     </Shell>
   );

@@ -65,6 +65,28 @@ export function toggleHost(id: number): Result {
   return { ok: true };
 }
 
+/**
+ * Hapus host dari daftar. Tanpa riwayat sesi → baris user dihapus permanen.
+ * Dengan riwayat → diarsipkan agar laporan lama tetap utuh.
+ */
+export function deleteHost(id: number): { ok: true; archived: boolean } | { ok: false; err: string } {
+  const user = userById(id);
+  if (!user || user.role !== "host") return { ok: false, err: ACCOUNT_MSG.invalidEdit };
+
+  const { n } = db().prepare("SELECT COUNT(*) AS n FROM sessions WHERE user_id = ?").get(id) as {
+    n: number;
+  };
+
+  deleteUserTokens(id);
+  if (n === 0) {
+    db().prepare("DELETE FROM users WHERE id = ?").run(id);
+    return { ok: true, archived: false };
+  }
+
+  db().prepare("UPDATE users SET archived = 1, active = 0 WHERE id = ?").run(id);
+  return { ok: true, archived: true };
+}
+
 export const PROFILE_MSG = {
   invalid: "Data tidak valid. Nama minimal 2 karakter, email valid, password baru minimal 6 karakter.",
   emailTaken: "Email sudah dipakai akun lain.",
