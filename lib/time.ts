@@ -1,21 +1,53 @@
 export const TZ_OFFSET_MIN = 7 * 60;
 
-export type Slot = { start: string; end: string; startMin: number; endMin: number };
-
 function pad(n: number): string {
   return String(n).padStart(2, "0");
 }
 
-// BR-1: 24 slot tetap 00:00-01:00 .. 23:00-24:00
-export const SLOTS: Slot[] = Array.from({ length: 24 }, (_, i) => ({
-  start: `${pad(i)}:00`,
-  end: i === 23 ? "24:00" : `${pad(i + 1)}:00`,
-  startMin: i * 60,
-  endMin: (i + 1) * 60,
-}));
+export function fmtClock(min: number): string {
+  return `${pad(Math.floor(min / 60))}:${pad(min % 60)}`;
+}
 
-export function getSlot(start: string): Slot | undefined {
-  return SLOTS.find((s) => s.start === start);
+export function parseClock(s: string): number | null {
+  if (!/^\d{2}:\d{2}$/.test(s)) return null;
+  const [h, m] = s.split(":").map(Number);
+  if (h > 23 || m > 59) return null;
+  return h * 60 + m;
+}
+
+/** Slot sesi: 06:00–22:00, per 1 jam. Slot yang sudah lewat tidak ditawarkan. */
+export const SLOT_FIRST_MIN = 6 * 60;
+export const SLOT_LAST_MIN = 22 * 60;
+/** Slot boleh dimulai 10 menit sebelum jamnya sampai akhir slot. */
+export const SLOT_LEAD_MIN = 10;
+
+export type HourSlot = { start: string; end: string };
+
+export function slotStartable(startMin: number, now: Date = new Date()): boolean {
+  const current = jakartaMinutes(now);
+  return current >= startMin - SLOT_LEAD_MIN && current < startMin + 60;
+}
+
+export function hourlySlots(now: Date = new Date()): HourSlot[] {
+  const current = jakartaMinutes(now);
+  const slots: HourSlot[] = [];
+  for (let m = SLOT_FIRST_MIN; m < SLOT_LAST_MIN; m += 60) {
+    if (m + 60 <= current) continue;
+    slots.push({ start: fmtClock(m), end: fmtClock(m + 60) });
+  }
+  return slots;
+}
+
+/** Buang slot yang sudah dipesan atau belum masuk jendela mulai. */
+export function selectableSlots(
+  slots: HourSlot[],
+  taken: ReadonlySet<string>,
+  now: Date = new Date(),
+): HourSlot[] {
+  return slots.filter((s) => {
+    const start = parseClock(s.start);
+    return start !== null && slotStartable(start, now) && !taken.has(s.start);
+  });
 }
 
 /** Waktu Jakarta sebagai Date yang digeser ke UTC — baca dengan getUTC* */
@@ -45,15 +77,6 @@ export function jakartaTime(ms: number | null | undefined): string {
 
 export function jakartaDateOf(ms: number): string {
   return jakartaDate(new Date(ms));
-}
-
-/** BR-3: boleh mulai dari (mulai slot - 10 menit) sampai akhir slot */
-export function isSlotStartable(slotStart: string, date: string, now: Date = new Date()): boolean {
-  const slot = getSlot(slotStart);
-  if (!slot) return false;
-  if (jakartaDate(now) !== date) return false;
-  const m = jakartaMinutes(now);
-  return m >= slot.startMin - 10 && m < slot.endMin;
 }
 
 export function isValidDate(s: string | null | undefined): s is string {

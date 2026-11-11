@@ -10,5 +10,12 @@ export async function POST(req: Request) {
   const form = await req.formData();
   const res = stopSession(g.user.id, Number(form.get("id")));
   if (!res.ok) return back(req, "/host", "err", res.err);
-  return back(req, "/host", "msg", "Live dihentikan. Isi hasil sesi untuk menyelesaikan.");
+  return back(
+    req,
+    "/host",
+    "msg",
+    res.cover
+      ? "Backup selesai. Host utama kembali live."
+      : "Live dihentikan. Isi hasil sesi untuk menyelesaikan.",
+  );
 }

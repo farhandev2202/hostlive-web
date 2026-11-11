@@ -32,20 +32,16 @@ export type LiveSession = {
   closings: number | null;
   status: SessionStatus;
   verified: number;
+  /** ID sesi induk saat sesi ini menjadi backup. */
+  cover_of: number | null;
   note: string | null;
 };
 
-export type Schedule = {
-  id: number;
-  date: string;
-  slot_start: string;
-  slot_end: string;
-  studio_id: number;
-  user_id: number;
-  created_at: number;
-};
-
 const SCHEMA = `
+CREATE TABLE IF NOT EXISTS studios (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL UNIQUE
+);
 CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   email TEXT NOT NULL UNIQUE,
@@ -54,10 +50,6 @@ CREATE TABLE IF NOT EXISTS users (
   initials TEXT NOT NULL,
   role TEXT NOT NULL CHECK (role IN ('host','admin')),
   active INTEGER NOT NULL DEFAULT 1
-);
-CREATE TABLE IF NOT EXISTS studios (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  name TEXT NOT NULL UNIQUE
 );
 CREATE TABLE IF NOT EXISTS sessions (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -74,32 +66,18 @@ CREATE TABLE IF NOT EXISTS sessions (
   closings INTEGER,
   status TEXT NOT NULL CHECK (status IN ('berjalan','menunggu_hasil','selesai')),
   verified INTEGER NOT NULL DEFAULT 0,
+  cover_of INTEGER REFERENCES sessions(id),
   note TEXT
 );
-CREATE UNIQUE INDEX IF NOT EXISTS sessions_studio_slot
-  ON sessions (studio_id, date, slot_start);
-CREATE UNIQUE INDEX IF NOT EXISTS sessions_one_open
-  ON sessions (user_id) WHERE status IN ('berjalan','menunggu_hasil');
-CREATE TABLE IF NOT EXISTS schedules (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  date TEXT NOT NULL,
-  slot_start TEXT NOT NULL,
-  slot_end TEXT NOT NULL,
-  studio_id INTEGER NOT NULL REFERENCES studios(id),
-  user_id INTEGER NOT NULL REFERENCES users(id),
-  created_at INTEGER NOT NULL
-);
-CREATE UNIQUE INDEX IF NOT EXISTS schedules_studio_slot
-  ON schedules (studio_id, date, slot_start);
-CREATE UNIQUE INDEX IF NOT EXISTS schedules_host_slot
-  ON schedules (user_id, date, slot_start);
 CREATE TABLE IF NOT EXISTS auth_sessions (
   token TEXT PRIMARY KEY,
   user_id INTEGER NOT NULL REFERENCES users(id),
   expires_at INTEGER NOT NULL
 );
-PRAGMA user_version = 1;
 `;
+
+/** v10: backup = sesi penutup atas sesi live yang sedang berjalan. */
+export const DB_VERSION = 10;
 
 function initialsOf(name: string): string {
   return name
@@ -137,8 +115,37 @@ export function db(): DatabaseSync {
   conn = new DatabaseSync(file);
   conn.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;");
   conn.exec(SCHEMA);
+
+  const cols = new Set(
+    (conn.prepare("PRAGMA table_info(sessions)").all() as { name: string }[]).map((c) => c.name),
+  );
+  if (!cols.has("cover_of")) {
+    conn.exec("ALTER TABLE sessions ADD COLUMN cover_of INTEGER REFERENCES sessions(id)");
+  }
+  // v9 sempat memakai kolom ini; model v10 menurunkannya dari cover_of.
+  if (cols.has("is_backup")) conn.exec("ALTER TABLE sessions DROP COLUMN is_backup");
+  if (cols.has("backup_note")) conn.exec("ALTER TABLE sessions DROP COLUMN backup_note");
+
+  const slotIdx = conn
+    .prepare("SELECT sql FROM sqlite_master WHERE type = 'index' AND name = 'sessions_studio_slot'")
+    .get() as { sql?: string } | undefined;
+  if (slotIdx?.sql && !slotIdx.sql.includes("cover_of")) {
+    conn.exec("DROP INDEX sessions_studio_slot");
+  }
+
+  conn.exec(`
+    CREATE UNIQUE INDEX IF NOT EXISTS sessions_studio_slot
+      ON sessions (studio_id, date, slot_start) WHERE cover_of IS NULL;
+    CREATE UNIQUE INDEX IF NOT EXISTS sessions_one_open
+      ON sessions (user_id) WHERE status IN ('berjalan','menunggu_hasil');
+    CREATE UNIQUE INDEX IF NOT EXISTS sessions_one_cover
+      ON sessions (cover_of) WHERE cover_of IS NOT NULL AND status IN ('berjalan','menunggu_hasil');
+  `);
+
   const count = conn.prepare("SELECT COUNT(*) AS n FROM users").get() as { n: number };
   if (count.n === 0) seed(conn);
+
+  conn.exec(`PRAGMA user_version = ${DB_VERSION}`);
   return conn;
 }
 

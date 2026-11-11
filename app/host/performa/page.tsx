@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { requireHost } from "@/lib/auth";
 import { flash } from "@/lib/flash";
 import { Shell } from "@/components/Shell";
@@ -55,25 +56,34 @@ export default async function Page({
       <FlashBox flash={f} />
 
       <div className="row">
-        <a className="btn btn-sm btn-ghost" href={`/host/performa?bulan=${addMonths(month, -1)}`}>
+        <Link className="btn btn-sm btn-ghost" href={`/host/performa?bulan=${addMonths(month, -1)}`}>
           ‹ Sebelumnya
-        </a>
-        <a className="btn btn-sm btn-ghost" href={`/host/performa?bulan=${addMonths(month, 1)}`}>
+        </Link>
+        <Link className="btn btn-sm btn-ghost" href={`/host/performa?bulan=${addMonths(month, 1)}`}>
           Berikutnya ›
-        </a>
+        </Link>
         <span className="spacer" />
-        <span className="small muted">Hanya sesi selesai yang dihitung.</span>
+        <span className="small muted">
+          Hanya sesi selesai. Jam backup ikut dihitung sebagai jam kerja, tanpa GMV/komisi.
+        </span>
       </div>
 
       <div className="grid-stats">
-        <Stat label="Sesi" value={fmtNum(summary.sessions)} />
-        <Stat label="Jam live" value={fmtMinutes(summary.minutes)} />
+        <Stat label="Sesi utama" value={fmtNum(summary.sessions)} />
+        <Stat label="Sesi backup" value={fmtNum(summary.backupSessions)} />
+        <Stat label="Jam utama" value={fmtMinutes(summary.minutes)} />
+        <Stat label="Jam backup" value={fmtMinutes(summary.backupMinutes)} />
+        <Stat
+          label="Total jam kerja"
+          value={fmtMinutes(summary.minutes + summary.backupMinutes)}
+          note={`${fmtMinutes(summary.minutes)} utama + ${fmtMinutes(summary.backupMinutes)} backup`}
+        />
         <Stat label="GMV" value={fmtRp(summary.gmv)} />
         <Stat label="Estimasi komisi" value={fmtRp(summary.commission)} />
         <Stat label="Viewers" value={fmtNum(summary.viewers)} />
         <Stat label="Closing" value={fmtNum(summary.closings)} />
-        <Stat label="Terverifikasi" value={`${verifiedPct}%`} note={`${summary.verified} dari ${summary.sessions} sesi`} />
-        <Stat label="Rata-rata GMV/sesi" value={fmtRp(avgGmv)} />
+        <Stat label="Terverifikasi" value={`${verifiedPct}%`} note={`${summary.verified} dari ${summary.sessions} sesi utama`} />
+        <Stat label="Rata-rata GMV/sesi utama" value={fmtRp(avgGmv)} />
       </div>
 
       <div className="split">
@@ -98,8 +108,11 @@ export default async function Page({
               <thead>
                 <tr>
                   <th scope="col">Tanggal</th>
-                  <th scope="col" className="num">Sesi</th>
-                  <th scope="col" className="num">Durasi</th>
+                  <th scope="col" className="num">Sesi utama</th>
+                  <th scope="col" className="num">Sesi backup</th>
+                  <th scope="col" className="num">Jam utama</th>
+                  <th scope="col" className="num">Jam backup</th>
+                  <th scope="col" className="num">Total jam</th>
                   <th scope="col" className="num">Viewers</th>
                   <th scope="col" className="num">GMV</th>
                   <th scope="col" className="num">Komisi</th>
@@ -112,7 +125,10 @@ export default async function Page({
                   <tr key={d.date}>
                     <td className="num">{fmtDate(d.date)}</td>
                     <td className="num">{d.sessions}</td>
+                    <td className="num">{d.backupSessions}</td>
                     <td className="num">{fmtMinutes(d.minutes)}</td>
+                    <td className="num">{fmtMinutes(d.backupMinutes)}</td>
+                    <td className="num">{fmtMinutes(d.minutes + d.backupMinutes)}</td>
                     <td className="num">{fmtNum(d.viewers)}</td>
                     <td className="num">{fmtRp(d.gmv)}</td>
                     <td className="num">{fmtRp(d.commission)}</td>

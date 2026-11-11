@@ -154,12 +154,12 @@ export default async function Page({
                   <th scope="col" className="num">Komisi</th>
                   <th scope="col">Status</th>
                   <th scope="col">Verifikasi</th>
-                  <th />
+                  <th scope="col" aria-label="Aksi" />
                 </tr>
               </thead>
               <tbody>
                 {rows.map((s) => {
-                  const checkable = s.status === "selesai" && !s.verified;
+                  const checkable = s.status === "selesai" && !s.verified && s.cover_of == null;
                   return (
                     <tr key={s.id}>
                       <td>
@@ -173,7 +173,17 @@ export default async function Page({
                         />
                       </td>
                       <td className="num">{fmtDate(s.date)}</td>
-                      <td>{s.host}</td>
+                      <td>
+                        {s.host}
+                        {s.cover_of ? (
+                          <>
+                            {" "}
+                            <span className="badge badge-wait">
+                              Backup · {s.covers_host ?? "host lain"}
+                            </span>
+                          </>
+                        ) : null}
+                      </td>
                       <td>{s.studio}</td>
                       <td className="num">{s.slot_start}</td>
                       <td className="num small">

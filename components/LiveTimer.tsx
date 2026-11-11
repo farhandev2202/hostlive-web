@@ -20,25 +20,48 @@ export function LiveTimer({ startedAt }: { startedAt: number }) {
     return () => window.clearInterval(id);
   }, [startedAt]);
 
+  const overTarget = elapsed !== null && elapsed >= 3_600_000;
+
   return (
-    <span className="live-timer" aria-label="Durasi live berjalan">
-      {elapsed === null ? "--:--:--" : fmt(elapsed)}
-    </span>
+    <>
+      <span className="live-timer" aria-label="Durasi live berjalan">
+        {elapsed === null ? "--:--:--" : fmt(elapsed)}
+      </span>
+      {overTarget ? (
+        <span className="small muted" role="status">
+          Sudah lewat target 1 jam. Sesi boleh dilanjutkan atau dihentikan.
+        </span>
+      ) : null}
+    </>
   );
 }
 
 /** Tombol Berhenti dengan konfirmasi dialog native */
-export function StopForm({ sessionId }: { sessionId: number }) {
+export function StopForm({
+  sessionId,
+  label = "Berhenti",
+  title = "Berhenti live?",
+  confirmLabel = "Ya, berhenti",
+  message = "Live akan dihentikan sekarang. Hasil sesi diisi setelahnya.",
+  danger = true,
+}: {
+  sessionId: number;
+  label?: string;
+  title?: string;
+  confirmLabel?: string;
+  message?: string;
+  danger?: boolean;
+}) {
   return (
     <form action="/api/session/stop" method="post">
       <input type="hidden" name="id" value={sessionId} />
       <ConfirmButton
-        className="btn btn-danger"
-        title="Berhenti live?"
-        confirmLabel="Ya, berhenti"
-        message="Live akan dihentikan sekarang. Hasil sesi diisi setelahnya."
+        className={danger ? "btn btn-danger" : "btn btn-primary"}
+        title={title}
+        confirmLabel={confirmLabel}
+        message={message}
       >
-        Berhenti
+        {label}
       </ConfirmButton>
     </form>
   );

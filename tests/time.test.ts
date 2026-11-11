@@ -4,12 +4,13 @@ import assert from "node:assert/strict";
 process.env.HOSTLIVE_DB = ":memory:";
 
 const {
-  SLOTS,
-  getSlot,
-  isSlotStartable,
+  fmtClock,
+  parseClock,
+  hourlySlots,
+  selectableSlots,
+  slotStartable,
   jakartaDate,
   jakartaMonth,
-  jakartaMinutes,
   jakartaTime,
   isValidDate,
   isValidMonth,
@@ -21,15 +22,44 @@ const {
   HANGING_WAITING_MS,
 } = await import("../lib/time.ts");
 
-test("24 slot satu jam mulai 00:00", () => {
-  assert.equal(SLOTS.length, 24);
-  assert.equal(SLOTS[0].start, "00:00");
-  assert.equal(SLOTS[0].end, "01:00");
-  assert.equal(SLOTS[23].start, "23:00");
-  assert.equal(SLOTS[23].end, "24:00");
-  assert.equal(getSlot("08:00")?.startMin, 480);
-  assert.equal(getSlot("00:00")?.startMin, 0);
-  assert.equal(getSlot("24:00"), undefined);
+test("slot per jam 06:00-22:00, lewati jam yang sudah selesai", () => {
+  const at = (hhmm: string) => new Date(`2026-05-01T${hhmm}:00+07:00`);
+
+  assert.equal(fmtClock(360), "06:00");
+  assert.equal(fmtClock(1320), "22:00");
+
+  assert.deepEqual(hourlySlots(at("05:30"))[0], { start: "06:00", end: "07:00" });
+  assert.deepEqual(hourlySlots(at("10:30"))[0], { start: "10:00", end: "11:00" });
+  assert.deepEqual(hourlySlots(at("10:30")).at(-1), { start: "21:00", end: "22:00" });
+  assert.deepEqual(hourlySlots(at("21:30")), [{ start: "21:00", end: "22:00" }]);
+  assert.deepEqual(hourlySlots(at("22:00")), []);
+  assert.equal(hourlySlots(at("10:30")).length, 12);
+});
+
+test("slot boleh dimulai 10 menit sebelum jamnya sampai akhir slot", () => {
+  const at = (hhmm: string) => new Date(`2026-05-01T${hhmm}:00+07:00`);
+  assert.equal(parseClock("10:00"), 600);
+  assert.equal(parseClock("24:00"), null);
+  assert.equal(parseClock("9:00"), null);
+
+  assert.equal(slotStartable(600, at("09:49")), false);
+  assert.equal(slotStartable(600, at("09:50")), true);
+  assert.equal(slotStartable(600, at("10:59")), true);
+  assert.equal(slotStartable(600, at("11:00")), false);
+});
+
+test("slot terpakai dan slot mendatang tidak ditawarkan", () => {
+  const at = (hhmm: string) => new Date(`2026-05-01T${hhmm}:00+07:00`);
+  const now = at("10:30");
+
+  assert.deepEqual(selectableSlots(hourlySlots(now), new Set(), now), [
+    { start: "10:00", end: "11:00" },
+  ]);
+  assert.deepEqual(selectableSlots(hourlySlots(now), new Set(["10:00"]), now), []);
+  assert.deepEqual(selectableSlots(hourlySlots(at("10:55")), new Set(), at("10:55")), [
+    { start: "10:00", end: "11:00" },
+    { start: "11:00", end: "12:00" },
+  ]);
 });
 
 test("Jakarta UTC+7 dan tanggal ikut bergeser lewat tengah malam", () => {
@@ -37,18 +67,7 @@ test("Jakarta UTC+7 dan tanggal ikut bergeser lewat tengah malam", () => {
   const d = new Date("2026-03-10T18:30:00Z");
   assert.equal(jakartaDate(d), "2026-03-11");
   assert.equal(jakartaMonth(d), "2026-03");
-  assert.equal(jakartaMinutes(d), 90);
   assert.equal(jakartaTime(d.getTime()), "01:30");
-});
-
-test("isSlotStartable: mulai 10 menit sebelum slot sampai akhir slot", () => {
-  const at = (hhmm: string) => new Date(`2026-05-01T${hhmm}:00+07:00`);
-  const date = "2026-05-01";
-  assert.equal(isSlotStartable("10:00", date, at("09:49")), false);
-  assert.equal(isSlotStartable("10:00", date, at("09:50")), true);
-  assert.equal(isSlotStartable("10:00", date, at("10:59")), true);
-  assert.equal(isSlotStartable("10:00", date, at("11:00")), false);
-  assert.equal(isSlotStartable("10:00", "2026-05-02", at("10:00")), false);
 });
 
 test("rentang bulan dan aritmetika tanggal", () => {

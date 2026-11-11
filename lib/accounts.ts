@@ -48,7 +48,10 @@ export function updateHost(
     .prepare("UPDATE users SET name = ?, initials = ?, email = ?, active = ? WHERE id = ?")
     .run(trimmed, initialsFor(trimmed), mail, fields.active ? 1 : 0, id);
 
-  if (password) db().prepare("UPDATE users SET password_hash = ? WHERE id = ?").run(hashPassword(password), id);
+  if (password) {
+    db().prepare("UPDATE users SET password_hash = ? WHERE id = ?").run(hashPassword(password), id);
+    deleteUserTokens(id);
+  }
   if (!fields.active) deleteUserTokens(id);
   return { ok: true };
 }

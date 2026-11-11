@@ -5,30 +5,32 @@
 | Field | Isi |
 | --- | --- |
 | Produk | Hostlive Dashboard (aplikasi web internal) |
-| Versi dokumen | 1.1 (revisi kejelasan dari 1.0) |
-| Versi aplikasi | v0.2.0 |
-| Tanggal | 8 November 2026 |
+| Versi dokumen | 2.0 (sesi manual 1 jam; TIM & jadwal dihapus) |
+| Versi aplikasi | v0.6.0 |
+| Tanggal | 10 November 2026 |
 | Status | Menggambarkan perilaku aplikasi yang sudah diimplementasikan (as-built) |
-| Teknologi | Express 5, Handlebars (server-rendered), SQLite (`node:sqlite`), Vite (bundling JS klien), Node ≥ 24 |
+| Teknologi | Next.js 16 (App Router, server-rendered), React 19, SQLite (`node:sqlite`), Node ≥ 24 |
 | Bahasa antarmuka | Bahasa Indonesia |
+
+> **Catatan v2.0:** fitur TIM, shift, jadwal host, absen/pengganti, keadilan, dan host backup sudah **dihapus** dari aplikasi. Jadwal diatur di luar sistem. Bagian dokumen yang masih menyebut fitur tersebut (§4.1, §4.4, §5.2–§5.3, §6.2 H2/H2b, §6.3 A2/A2b/A2c, §7.3, dan riwayat versi lama) disimpan hanya sebagai catatan sejarah dan tidak berlaku.
 
 ---
 
 ## Ringkasan Satu Menit
 
-**Apa ini?** Aplikasi web internal untuk mengelola sesi live streaming affiliate di studio: 7 host, 3 studio (Elektronik, Furniture, Cellular), slot live 1 jam.
+**Apa ini?** Aplikasi web internal untuk mengelola sesi live streaming affiliate di studio: 7 host, 3 studio (Elektronik, Furniture, Cellular). Jadwal diatur di luar sistem.
 
-**Alur inti:** Admin menyusun jadwal → Host memulai sesi → Host berhenti → Host mengisi 4 angka hasil → Admin memverifikasi → Rekap bulanan / ekspor CSV.
+**Alur inti:** Host memilih studio dan menekan Mulai → Host berhenti → Host mengisi 4 angka hasil → Admin memverifikasi → Rekap bulanan / ekspor CSV.
 
 **Lima aturan terpenting:**
 
 1. Setiap host hanya boleh punya **satu sesi terbuka** (`berjalan` atau `menunggu_hasil`) pada satu waktu.
-2. Sesi hanya bisa dimulai dari **10 menit sebelum slot mulai sampai akhir slot**.
-3. Satu studio hanya bisa dipakai **satu sesi per tanggal + slot**; satu host tidak bisa dijadwalkan di **dua studio pada jam yang sama**.
-4. Sesi baru dianggap **selesai** setelah 4 angka hasil (viewers, GMV, estimasi komisi, closing) diisi.
-5. Hanya sesi **selesai** yang bisa dikoreksi atau diverifikasi admin.
+2. Sesi dimulai **manual kapan saja**; slot dicatat dari jam mulai aktual sampai **1 jam** setelahnya.
+3. Satu studio hanya boleh punya **satu sesi `berjalan`** pada satu waktu.
+4. Target satu sesi adalah **1 jam**. Lewat 1 jam hanya memunculkan **peringatan**; host tetap boleh melanjutkan atau berhenti.
+5. Sesi baru dianggap **selesai** setelah 4 angka hasil (viewers, GMV, estimasi komisi, closing) diisi.
 
-Semua logika tanggal dan jam memakai zona **Asia/Jakarta (UTC+7)**.
+Semua logika tanggal dan jam memakai zona **Asia/Jakarta (UTC+7)**. Tidak ada batas jam operasional di sistem.
 
 ---
 
@@ -88,10 +90,15 @@ Dibuat otomatis saat tabel `users` kosong. **Wajib diganti sebelum produksi** (l
 | Istilah | Definisi |
 | --- | --- |
 | **Studio** | Ruangan tempat live dilakukan. Ada 3: Elektronik, Furniture, Cellular. |
-| **Slot** | Jendela jadwal 1 jam sebagai *patokan*, dari `00:00 - 01:00` sampai `23:00 - 24:00` (24 slot, 24 jam). |
-| **Jadwal** | *Rencana* admin: host X bertugas di studio Y pada tanggal Z dan slot S. Belum berarti live sudah terjadi. |
-| **Sesi** | *Kejadian aktual*: satu kegiatan live seorang host di satu studio pada satu tanggal dan slot. Dibuat saat host menekan Mulai. |
-| **Jendela mulai** | Rentang waktu sesi boleh dimulai: dari 10 menit sebelum slot mulai sampai akhir slot. |
+| **Shift** | Blok kerja bernama dengan jam mulai/selesai tetap, mis. Pagi 06:00–15:00, Siang 13:00–22:00, Middle 08:00–17:00, Cellular 08:00–17:00. Bisa diubah admin; Pagi dan Siang tumpang tindih 13:00–15:00. |
+| **Kapasitas** | Jumlah host yang dibutuhkan untuk satu studio × shift, disimpan di tabel `capacity` dan bisa diubah admin. |
+| **Libur** | Baris jadwal `kind='libur'`: host tidak bertugas pada tanggal itu. Maksimal satu per host per tanggal. |
+| **Jadwal** | *Rencana* admin: host X bertugas di studio Y pada tanggal Z shift S (atau Libur). Belum berarti live sudah terjadi. |
+| **Draft / Terkunci** | Draft masih bisa diedit bebas; setelah dikunci, perubahan hanya lewat alur absen/pengganti atau tukar shift. |
+| **Absen** | Catatan host tidak masuk pada tanggal + shift tertentu (sakit/izin/lainnya). |
+| **Pengganti (penyelamat)** | Host yang ditugaskan menggantikan host absen. Jumlahnya dihitung per bulan di halaman Keadilan. |
+| **Sesi** | *Kejadian aktual*: satu kegiatan live seorang host di satu studio pada satu tanggal dan shift. Dibuat saat host menekan Mulai. |
+| **Jendela mulai** | Rentang waktu sesi boleh dimulai: dari 10 menit sebelum shift mulai sampai akhir shift. |
 | **Status sesi** | `berjalan` → `menunggu_hasil` → `selesai` (satu arah, tidak bisa mundur). |
 | **Sesi terbuka** | Sesi berstatus `berjalan` atau `menunggu_hasil`. |
 | **Hasil sesi** | 4 angka wajib: total viewers, total GMV (Rp), total estimasi komisi (Rp), total closing. |
@@ -103,11 +110,19 @@ Dibuat otomatis saat tabel `users` kosong. **Wajib diganti sebelum produksi** (l
 
 ## 4. Aturan Bisnis Inti
 
-### 4.1 Slot dan waktu
+### 4.1 Shift dan waktu
 
-- **BR-1** Ada 24 slot tetap berdurasi 1 jam: `00:00 - 01:00` sampai `23:00 - 24:00`.
-- **BR-2** Slot hanya patokan jadwal. Waktu mulai dan berhenti dicatat **aktual**; durasi live = waktu berhenti − waktu mulai (bukan panjang slot).
-- **BR-3** Sebuah slot bisa dimulai bila waktu Jakarta sekarang ≥ (mulai slot − 10 menit) **dan** < akhir slot (fungsi `isSlotStartable`). *Contoh:* slot `10:00 - 11:00` bisa dimulai mulai 09:50 sampai sebelum 11:00.
+- **BR-1** Jam operasional **06:00–22:00**. Jadwal memakai **shift**, bukan slot 1 jam:
+
+  | Shift | Jam | Keterangan |
+  | --- | --- | --- |
+  | Pagi | 06:00–15:00 | dipakai rotasi otomatis |
+  | Siang | 13:00–22:00 | dipakai rotasi otomatis |
+  | Middle | 08:00–17:00 | dipilih manual saat kekurangan orang |
+
+  Hanya **tiga** shift ini yang ada di sistem; shift lain tidak dapat dipilih dari menu. Pagi dan Siang **tumpang tindih 13:00–15:00**.
+- **BR-2** Shift hanya patokan jadwal. Waktu mulai dan berhenti dicatat **aktual**; durasi live = waktu berhenti − waktu mulai (bukan panjang shift).
+- **BR-3** Sebuah shift bisa dimulai bila waktu Jakarta sekarang ≥ (mulai shift − 10 menit) **dan** < akhir shift (fungsi `isShiftStartable`). *Contoh:* Pagi `06:00–15:00` bisa dimulai 05:50 sampai sebelum 15:00.
 
 ### 4.2 Siklus hidup sesi
 
@@ -130,16 +145,22 @@ Aturan tambahan:
 
 | Aturan | Jaminan di database |
 | --- | --- |
-| Satu sesi per studio + tanggal + slot | `UNIQUE (studio_id, date, slot_start)` pada `sessions` |
+| Satu sesi per studio + tanggal + jam mulai | `UNIQUE (studio_id, date, slot_start)` pada `sessions` |
 | Satu sesi terbuka per host | `UNIQUE INDEX` parsial pada `sessions (user_id) WHERE status IN ('berjalan','menunggu_hasil')` |
-| Satu jadwal per studio + tanggal + slot | `UNIQUE (studio_id, date, slot_start)` pada `schedules` |
-| Satu jadwal per host + tanggal + slot (anti-bentrok antar studio) | `UNIQUE (user_id, date, slot_start)` pada `schedules` |
+| Satu Libur per host per tanggal | `UNIQUE INDEX` parsial `schedules_libur_once ON schedules (user_id, date) WHERE kind = 'libur'` |
 
 ### 4.4 Aturan jadwal (admin)
 
-- **BR-6** Jadwal hanya boleh diisi dengan **host aktif** (host nonaktif ditolak: `host_inactive`).
-- **BR-7** Host yang sudah terjadwal di studio lain pada tanggal dan jam yang sama ditolak (`host_clash`). Pengecekan ini juga berlaku saat mengganti host.
-- **BR-8** Mengisi sel yang sudah berisi berarti **mengganti** host (upsert).
+- **BR-6** Jadwal hanya boleh diisi dengan **host aktif** (host nonaktif ditolak).
+- **BR-7** Satu host **hanya satu giliran per jam** pada tanggal yang sama.
+- **BR-8** Jumlah host per studio per giliran **tidak dibatasi**.
+- **BR-9** **TIM** (`shift_teams` + `team_members`) adalah unit penjadwalan. Satu TIM punya studio, window jam (`start_min`–`end_min`), panjang giliran (`slot_minutes`, default 60), dan `member_quota`.
+- **BR-10** Window TIM dipotong menjadi giliran dan dibagikan **bergilir per jam** ke anggotanya. `member_quota > 0` berarti satu anggota memegang beberapa giliran berturut-turut sebelum estafet. Contoh: Elektronik punya TIM 1 (06:00–15:00, 2 orang) dan TIM 2 (13:00–22:00, 2 orang) → tiap jam ada 1 host per TIM, bergantian antar anggota.
+- **BR-11** Studio **tanpa TIM tidak dijadwalkan otomatis**; admin mengisinya manual.
+- **BR-12** Host yang sedang Libur dilewati; gilirannya dipegang anggota berikutnya. Bila semua anggota libur, giliran dilaporkan kosong.
+- **BR-13** **Isi otomatis** membangun jadwal sebulan dari seluruh TIM aktif. Host di luar TIM tidak pernah muncul otomatis.
+- **BR-14** Bulan bisa **dikunci** (`schedule_locks`); selama terkunci semua perubahan ditolak.
+- **BR-15** **Host backup** (`users.is_backup = 1`) tidak dijadwalkan generator. Tombol **Isi kekosongan (backup)** mengisi giliran kosong dari daftar backup secara round-robin, melewati backup yang sudah bertugas pada tanggal itu.
 
 ### 4.5 Sesi menggantung
 
@@ -254,8 +275,13 @@ Layout standar: sidebar (bisa di-collapse), navbar, footer, memakai template Sky
 
 - Tampilan “Mendatang” (default, maks 50 baris) atau “Per bulan” (pilih bulan).
 - Statistik: jadwal hari ini, jadwal bulan ini, total mendatang.
-- Status baris: `Sedang live`, `Siap dimulai`, `Terjadwal`, `Lewat`.
+- Status baris: `Sedang live`, `Siap dimulai`, `Terjadwal`, `Lewat`. Baris Libur menampilkan `—` / `Libur`.
 - Tombol **\[Mulai live\]** hanya aktif bila: jadwal hari ini, dalam jendela mulai, dan tidak ada sesi terbuka.
+- Baris kerja memiliki form **\[Lapor absen\]** (kategori + catatan singkat); ditolak server bila lewat batas lapor (§4.4 BR-14).
+
+**H2b. Keadilan saya** — `GET /host/keadilan?bulan=`
+
+- Tabel keadilan yang sama dengan admin, dengan baris host tersebut ditandai. Host bisa melihat counter Libur, jadi penyelamat, double shift, dan absen miliknya dibanding rekan lain.
 
 **H3. Performa saya** — `GET /host/performa`
 
@@ -278,12 +304,24 @@ Layout standar: sidebar (bisa di-collapse), navbar, footer, memakai template Sky
 - Tabel sesi live sekarang.
 - **Auto-refresh 60 detik**, dijeda saat tab tidak aktif (`visibilitychange`).
 
-**A2. Jadwal host** — `GET /dashboard/schedules?tanggal=`
+**A2. Jadwal host** — `GET /dashboard/schedules?bulan=`
 
-- Default hari ini (Jakarta); navigasi hari ±1 dan input tanggal.
-- Matriks 24 slot × 3 studio. Sel berisi: avatar inisial, nama host, tombol ganti/hapus. Sel kosong: tombol \[Pilih host\].
-- Modal: dropdown host aktif + info anti-bentrok.
-- Statistik: slot terjadwal/total, host bertugas, studio aktif, slot kosong.
+- Default bulan berjalan (Jakarta); navigasi bulan ‹ ›, pemilih bulan, tombol "Bulan ini".
+- Tampilan **matriks host × hari** (baris = host, kolom = tanggal 1..akhir bulan), seperti spreadsheet. Sel berisi chip `Studio Shift` atau `Libur`; tombol `+` membuka dialog penugasan; `×` menghapus.
+- Aksi: **Buat draft** (generator rotasi sebulan), **Kunci jadwal** / **Buka kunci**, dan tabel kapasitas studio × shift yang bisa diubah admin.
+- Statistik: host aktif, hari dalam bulan, kursi terisi, kursi kosong. Kekurangan tenaga dilaporkan sebagai shortfall, bukan disembunyikan.
+- Bulan terkunci: chip tidak bisa dihapus, tombol `+` nonaktif; perubahan hanya lewat alur absen/pengganti atau tukar shift.
+
+**A2b. Absen & pengganti** — `GET /dashboard/absences?bulan=`
+
+- Form catat absen: host, tanggal, shift, kategori (sakit/izin/lainnya), catatan opsional.
+- Tabel absen bulan itu: tanggal, host, studio, shift, kategori, status (`Perlu pengganti`/`Tergantikan`), tombol \[Rekomendasi\].
+- Panel rekomendasi: daftar pengganti berurutan (urutan, host, alasan, jumlah jadi penyelamat bulan ini) + tombol \[Tugaskan\].
+- Panel "Urutan prioritas studio & kursi kosong hari ini": prioritas berdasarkan GMV per jam bulan berjalan, lalu daftar kursi yang belum terisi pada urutan itu.
+
+**A2c. Keadilan** — `GET /dashboard/fairness?bulan=`
+
+- Tabel per host per bulan: shift kerja, Libur, Libur Sabtu/Minggu, jadi penyelamat, double shift, absen. Baris total di `tfoot`. Bisa dilihat bersama tanpa debat.
 
 **A3. Kelola host** — `GET /dashboard/hosts`
 
@@ -364,14 +402,18 @@ Layout standar: sidebar (bisa di-collapse), navbar, footer, memakai template Sky
 
 ## 8. Model Data (SQLite)
 
-File `data/hostlive.db` (git-ignored; bisa diganti lewat `HOSTLIVE_DB`). Mode WAL, `foreign_keys = ON`. Waktu disimpan sebagai epoch ms; `date` berformat `YYYY-MM-DD` (Jakarta). Versi skema dikelola dengan `PRAGMA user_version` (saat ini v1).
+File `data/hostlive.db` (git-ignored; bisa diganti lewat `HOSTLIVE_DB`). Mode WAL, `foreign_keys = ON`. Waktu disimpan sebagai epoch ms; `date` berformat `YYYY-MM-DD` (Jakarta). Versi skema dikelola dengan `PRAGMA user_version` (**saat ini v3**). Migrasi berjalan otomatis saat membuat koneksi: v1→v2 membangun ulang `schedules` (kolom `kind`, `shift_id`), v2→v3 menambah `leave_weekday`/`rotation_offset` dan **menghapus** tabel `capacity`, `studio_shifts`, `absences`, `substitutions`, `swap_requests`).
 
 | Tabel | Kolom | Keterangan |
 | --- | --- | --- |
-| `users` | `id, email UNIQUE, password_hash (scrypt), name, initials, role CHECK('host','admin'), active (1/0)` | Akun host dan admin |
+| `users` | `id, email UNIQUE, password_hash (scrypt), name, initials, role CHECK('host','admin'), active (1/0), home_studio_id, leave_weekday, week1_shift_id, week2_shift_id, is_backup` | `leave_weekday` 1=Senin..7=Minggu (acuan Oktober 2026, maju 1 hari/bulan); `week1_shift_id`/`week2_shift_id` shift per minggu; `is_backup=1` = host cadangan yang tidak dijadwalkan generator |
 | `studios` | `id, name UNIQUE` | Seed: Elektronik, Furniture, Cellular |
+| `shifts` | `id, name UNIQUE, start_min, end_min` | Menit dari tengah malam; seed Pagi 360–900, Middle 480–1020, Siang 780–1320 |
+| `shift_teams` | `id, name, studio_id, start_min, end_min, slot_minutes, member_quota, active` | TIM: window jam + panjang giliran. Satu studio boleh punya beberapa TIM |
+| `team_members` | `team_id, user_id, position` | Anggota TIM; `position` menentukan urutan giliran |
+| `schedule_locks` | `month PK, locked_at` | Bulan terkunci (BR-12) |
 | `sessions` | `id, user_id, studio_id, date, slot_start, slot_end, started_at, ended_at, viewers, gmv, commission, closings, status CHECK('berjalan','menunggu_hasil','selesai'), verified (0/1), note` | Keunikan lihat §4.3 |
-| `schedules` | `id, date, slot_start, slot_end, studio_id, user_id, created_at` | Keunikan lihat §4.3 |
+| `schedules` | `id, date, kind CHECK('kerja','libur'), shift_id, slot_start, slot_end, studio_id, user_id, created_at` | `kind='libur'` → `shift_id`/`studio_id` NULL. Keunikan lihat §4.3 |
 | `auth_sessions` | `token PK, user_id, expires_at` | Sesi login 7 hari |
 
 ---
@@ -387,7 +429,11 @@ File `data/hostlive.db` (git-ignored; bisa diganti lewat `HOSTLIVE_DB`). Mode WA
 | POST | `/api/session/finish` | host | Simpan 4 angka hasil → `selesai` |
 | POST | `/api/profile/update` | host | Ubah nama/email |
 | POST | `/api/profile/password` | host | Ganti password |
-| POST | `/api/admin/schedule` | admin | `action=delete` menghapus jadwal; selain itu assign/upsert (`date, slot, studio_id, host_id`) |
+| POST | `/api/admin/schedule` | admin | `action=delete` hapus baris; selain itu simpan sel (`date, shift_id, studio_id, host_id, mode, existing_id`) |
+| POST | `/api/admin/team` | admin | `create` buat TIM; `update` ubah TIM; `members` susun anggota; `delete` hapus TIM |
+| POST | `/api/admin/schedule/generate` | admin | Isi otomatis sebulan dari TIM (`bulan`) |
+| POST | `/api/admin/schedule/fill-gaps` | admin | Tambal kekosongan pakai host backup (`bulan`) |
+| POST | `/api/admin/schedule/lock` | admin | Kunci / buka kunci bulan (`action=unlock`) |
 | POST | `/api/admin/host/create` | admin | Tambah host |
 | POST | `/api/admin/host/update` | admin | Edit akun, atau aktif/nonaktif (`action=toggle`) |
 | POST | `/api/admin/session/update` | admin | Koreksi hasil sesi `selesai` + catatan + verifikasi |
@@ -403,7 +449,7 @@ Semua aksi tulis diakhiri redirect untuk menampilkan pesan sukses/error. Role da
 | --- | --- |
 | Zona waktu | Seluruh logika tanggal/jam memakai Asia/Jakarta (UTC+7) |
 | Format | Locale `id-ID` (pemisah ribuan titik); uang berawalan `Rp` |
-| Performa | Server-rendered; satu bundel JS klien via Vite (guard per elemen, aman di semua halaman); auto-refresh dashboard 60 detik dan jeda saat tab tersembunyi |
+| Performa | Server-rendered (Next.js App Router); auto-refresh dashboard 60 detik dan jeda saat tab tersembunyi |
 | Kompatibilitas | Bootstrap 4 / SkyDash; tanpa CDN (aset disalin lokal) |
 | Keamanan | Lihat §12 |
 | Data | SQLite lokal; reset = hapus `data/hostlive.db*` lalu jalankan ulang |
@@ -475,6 +521,7 @@ Hal-hal di bawah tidak terjawab di dokumen versi 1.0. Mohon dikonfirmasi lalu di
 - [ ] Host dapat login dan hanya melihat data miliknya.
 - [ ] Host bisa memulai sesi dari jadwal hari ini atau manual, hanya dalam jendela mulai (BR-3).
 - [ ] Host tidak bisa memulai sesi baru selama ada sesi `berjalan`/`menunggu_hasil` (BR-4).
+- [ ] Host bisa melaporkan absennya sendiri selama masih di atas batas lapor (BR-14).
 - [ ] Timer durasi live berjalan real-time; tombol Berhenti meminta konfirmasi dengan durasi.
 - [ ] Hasil wajib 4 angka valid; sesi masuk riwayat setelah disimpan; durasi = waktu berhenti − waktu mulai aktual.
 - [ ] Form hasil muncul kembali bila sesi ditinggalkan sebelum diisi (BR-5).
@@ -484,16 +531,20 @@ Hal-hal di bawah tidak terjawab di dokumen versi 1.0. Mohon dikonfirmasi lalu di
 
 - [ ] Dashboard menampilkan sesi live, status studio, statistik hari ini, alert menggantung, dan auto-refresh 60 detik.
 - [ ] Matriks jadwal bisa tambah/ganti/hapus host; bentrok dan host nonaktif ditolak dengan pesan jelas (BR-6 sampai BR-8).
+- [ ] Admin dapat membuat jadwal sebulan dalam beberapa klik (generator draft) dan hasilnya memenuhi kapasitas studio; kekurangan tenaga dilaporkan sebagai shortfall (BR-12).
 - [ ] Kelola host: tambah, edit, aktif/nonaktif; nonaktif memutus sesi login host.
 - [ ] Semua sesi bisa difilter; verifikasi massal hanya menyentuh sesi selesai.
 - [ ] Hasil sesi selesai bisa dikoreksi + catatan + verifikasi; sesi non-selesai tidak bisa diedit (BR-9).
 - [ ] Rekap bulanan per host benar dan ekspor CSV terbuka rapi di Excel (BOM UTF-8).
+- [ ] Satu host absen: sistem langsung menyarankan pengganti tanpa perlu diskusi (BR-15).
+- [ ] Dua host absen: kursi kosong diurutkan menurut prioritas studio dari GMV per jam (BR-16).
+- [ ] Semua host dapat melihat counter keadilan dan jadwal bulan terkunci (A2c, H2b).
 
 **Umum**
 
 - [ ] Seluruh waktu tampil dalam zona Jakarta; angka dan Rupiah berformat `id-ID`.
 - [ ] Akses per role dan kepemilikan data dipaksa di server, bukan hanya di UI.
-- [ ] `pnpm test` dan `pnpm type-check` lolos; mode produksi berjalan dari bundel `dist/`.
+- [ ] `npm test` dan `npx tsc --noEmit` lolos; mode produksi berjalan dari `next build`.
 
 ---
 
@@ -501,5 +552,10 @@ Hal-hal di bawah tidak terjawab di dokumen versi 1.0. Mohon dikonfirmasi lalu di
 
 | Versi | Tanggal | Perubahan |
 | --- | --- | --- |
+| 1.6 | 9 Nov 2026 | **Penjadwalan berbasis TIM.** Tabel baru `shift_teams` (nama, studio, window jam, `slot_minutes`, `member_quota`) dan `team_members`. Window TIM dipotong jadi giliran per jam lalu dibagikan bergilir ke anggotanya; host yang libur dilewati. Studio tanpa TIM tidak dijadwalkan otomatis. Halaman baru **Kelola TIM** (buat/ubah/hapus TIM + susun anggota). Setelan shift per host (`week1_shift_id`/`week2_shift_id`) dilepas (migrasi v6→v7). Aturan bisnis ditulis ulang BR-6..BR-15. |
+| 1.5 | 9 Nov 2026 | **Shift Cellular dihapus.** Daftar shift kini tetap tiga: Pagi, Siang, Middle. Migrasi v5→v6 memindahkan baris jadwal dan setelan `week1_shift_id`/`week2_shift_id` yang menunjuk Cellular ke Pagi, lalu menghapus baris shift itu. Menu pemilihan shift di halaman host tidak lagi menampilkan Cellular. |
+| 1.4 | 9 Nov 2026 | **Host backup.** `users.is_backup` menandai host cadangan; host backup dilewati generator dan dipakai menambal kekosongan lewat `findGaps()` + `fillGapsWithBackup()` (round-robin, tanpa dobel shift). Halaman Kelola host menampilkan badge **Fokus**/**Backup** + tombol tukar peran; papan jadwal menyorot baris backup dan menyediakan tombol “Isi kekosongan (backup)”. Tambah BR-13. |
+| 1.3 | 9 Nov 2026 | **Penjadwalan disederhanakan total.** Hapus generator rotasi berbasis kapasitas, tangga cadangan/absen, halaman Keadilan, dan alur tukar shift. Jadwal kini per host: 3 shift (Pagi 06–15, Siang 13–22, Middle 08–17) dipilih bebas admin; rotasi Pagi↔Siang per **1 minggu** per host (`rotation_offset`); Libur 1 hari/minggu per host yang harinya **maju satu hari tiap bulan** (`leave_weekday`). Skema naik ke v3; tabel `capacity`, `studio_shifts`, `absences`, `substitutions`, `swap_requests` dihapus. Halaman Jadwal jadi papan host × tanggal dengan satu tombol "Isi otomatis". Aturan bisnis ditulis ulang BR-1..BR-12. |
+| 1.2 | 9 Nov 2026 | **Sistem penjadwalan diganti dari slot 1 jam menjadi shift** (Pagi/Siang/Middle/Cellular). Jam operasional 06:00–22:00. Skema naik ke v2 dengan migrasi otomatis + cadangan `data/backup-v1.db`; batasan UNIQUE per slot diganti tabel `capacity` yang bisa diubah admin. Halaman jadwal admin menjadi matriks host × hari dengan generator rotasi, kunci bulan, dan shortfall yang dilaporkan. Tambah alur absen + pengganti berurutan (`absences`, `substitutions`) dan halaman Keadilan untuk admin & host. Perbarui §3 glosarium, §4 aturan bisnis (BR-1..BR-17), §6 halaman, §8 model data, §9 rute. Perbaiki klaim stack (Next.js 16 + React 19, bukan Express/Handlebars/Vite) dan perintah verifikasi (`npm test`, `npx tsc --noEmit`). |
 | 1.1 | 8 Nov 2026 | Tambah Ringkasan Satu Menit; bedakan versi dokumen dan versi aplikasi; perbaiki rujukan antar-bagian yang salah (§14 → §13, §13 → §12); pisahkan istilah Jadwal vs Sesi; ubah aturan menjadi tabel/ID (BR-1 sampai BR-10); gabungkan tabel error ganda ke §7; seragamkan istilah (“estimasi komisi”); tambah contoh jendela mulai; tambah Pertanyaan Terbuka (§14) |
 | 1.0 | 8 Nov 2026 | Versi awal |
