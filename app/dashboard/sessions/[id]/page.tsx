@@ -6,7 +6,7 @@ import { requireAdmin } from "@/lib/auth";
 import { flash } from "@/lib/flash";
 import { Shell } from "@/components/Shell";
 import { FlashBox, Panel, Stat, StatusBadge, VerifyBadge } from "@/components/ui";
-import { sessionById } from "@/lib/queries";
+import { coveredBy, sessionById, studios, userById } from "@/lib/queries";
 import { fmtDate, fmtDuration, fmtNum, fmtRp, jakartaTime } from "@/lib/time";
 
 export const metadata: Metadata = { title: "Detail sesi" };
@@ -28,6 +28,11 @@ export default async function Page({
 
   const done = s.status === "selesai";
   const duration = s.ended_at ? s.ended_at - s.started_at : null;
+  const host = userById(s.user_id);
+  const studio = studios().find((st) => st.id === s.studio_id);
+  const cover = coveredBy(s.id);
+  const parent = s.cover_of ? sessionById(s.cover_of) : undefined;
+  const parentHost = parent ? userById(parent.user_id)?.name : undefined;
 
   return (
     <Shell user={admin} title={`Sesi #${s.id}`} sub={`${fmtDate(s.date)} · slot ${s.slot_start}–${s.slot_end}`}>
@@ -38,9 +43,22 @@ export default async function Page({
           ‹ Semua sesi
         </Link>
         <span className="spacer" />
+        {s.cover_of ? <span className="badge badge-wait">Backup</span> : null}
         <StatusBadge status={s.status} />
-        <VerifyBadge verified={s.verified} />
+        {s.cover_of ? null : <VerifyBadge verified={s.verified} />}
       </div>
+
+      {s.cover_of ? (
+        <p className="small muted">
+          Sesi backup untuk{" "}
+          <Link href={`/dashboard/sessions/${s.cover_of}`}>{parentHost ?? "host lain"}</Link>.
+        </p>
+      ) : null}
+      {cover ? (
+        <p className="small muted">
+          Sedang dibackup oleh {cover.host} sejak {jakartaTime(cover.started_at)}.
+        </p>
+      ) : null}
 
       <div className="grid-stats">
         <Stat label="Durasi live" value={duration == null ? "—" : fmtDuration(duration)} />
@@ -49,7 +67,7 @@ export default async function Page({
         <Stat label="GMV" value={s.gmv == null ? "—" : fmtRp(s.gmv)} />
       </div>
 
-      {done ? (
+      {done && s.cover_of == null ? (
         <Panel title="Koreksi hasil & verifikasi">
           <form action="/api/admin/session/update" method="post" className="form-grid">
             <input type="hidden" name="id" value={s.id} />
@@ -77,7 +95,7 @@ export default async function Page({
               <label htmlFor="closings">Closing</label>
               <input id="closings" name="closings" type="text" inputMode="numeric" pattern="[0-9]*" autoComplete="off" defaultValue={s.closings ?? 0} />
             </div>
-            <div className="field" style={{ gridColumn: "1 / -1" }}>
+            <div className="field field-wide">
               <label htmlFor="note">Catatan admin</label>
               <textarea id="note" name="note" maxLength={500} defaultValue={s.note ?? ""} />
               <span className="field-hint">Maksimal 500 karakter. Terlihat oleh host pada detail sesi.</span>
@@ -105,9 +123,11 @@ export default async function Page({
       <Panel title="Rincian">
         <dl className="detail-list">
           <dt>Host</dt>
-          <dd>Host #{s.user_id}</dd>
+          <dd>
+            <Link href={`/dashboard/hosts/${s.user_id}`}>{host?.name ?? `Host #${s.user_id}`}</Link>
+          </dd>
           <dt>Studio</dt>
-          <dd>Studio #{s.studio_id}</dd>
+          <dd>{studio?.name ?? `Studio #${s.studio_id}`}</dd>
           <dt>Viewers</dt>
           <dd className="num">{s.viewers == null ? "—" : fmtNum(s.viewers)}</dd>
           <dt>Komisi</dt>

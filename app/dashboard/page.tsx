@@ -64,14 +64,7 @@ export default async function Page({
         </div>
       ) : null}
 
-      <Panel
-        title="Status studio"
-        actions={
-          <Link className="btn btn-sm" href={`/dashboard/schedules?tanggal=${today}`}>
-            Atur jadwal
-          </Link>
-        }
-      >
+      <Panel title="Status studio">
         <div className="studio-grid">
           {studios().map((studio) => {
             const active = live.find((s) => s.studio_id === studio.id);
@@ -119,13 +112,23 @@ export default async function Page({
                   <th scope="col">Mulai</th>
                   <th scope="col" className="num">Viewers</th>
                   <th scope="col">Status</th>
-                  <th />
+                  <th scope="col" aria-label="Aksi" />
                 </tr>
               </thead>
               <tbody>
                 {live.map((s) => (
                   <tr key={s.id}>
-                    <td>{s.host}</td>
+                    <td>
+                      {s.host}
+                      {s.cover_of ? (
+                        <>
+                          {" "}
+                          <span className="badge badge-wait">
+                            Backup · {s.covers_host ?? "host lain"}
+                          </span>
+                        </>
+                      ) : null}
+                    </td>
                     <td>{s.studio}</td>
                     <td className="num">{s.date}</td>
                     <td className="num">{s.slot_start}</td>

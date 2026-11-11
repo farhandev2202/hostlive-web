@@ -56,7 +56,7 @@ Layout grid uses `var(--sidebar-w)`. Never hardcode `232px`.
 ## Component inventory — reuse, never re-invent
 
 React primitives, `components/ui.tsx`: `Panel`, `Stat`, `Empty`, `StatusBadge`, `VerifyBadge`, `FlashBox`.
-`components/`: `ConfirmButton`, `SubmitButton`, `LiveTimer`, `ScheduleGrid`, `NavLink`.
+`components/`: `ConfirmButton`, `SubmitButton`, `LiveTimer`, `NavLink`.
 
 Class vocabulary — use these names. New component = new `.css` rules in the matching file, not inline `style={{}}`.
 

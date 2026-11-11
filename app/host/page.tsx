@@ -1,26 +1,37 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { SubmitButton } from "@/components/SubmitButton";
-import { redirect } from "next/navigation";
 import { requireHost } from "@/lib/auth";
 import { flash } from "@/lib/flash";
 import { Shell } from "@/components/Shell";
-import { Empty, FlashBox, Panel, StatusBadge, VerifyBadge } from "@/components/ui";
+import { Empty, FlashBox, Panel, Stat, StatusBadge, VerifyBadge } from "@/components/ui";
 import { LiveTimer, StopForm } from "@/components/LiveTimer";
-import { studios, openSessionOf, sessionsOfMonth, schedulesOnDate, sessionsOnDate } from "@/lib/queries";
+import { StartSessionForm } from "@/components/StartSessionForm";
 import {
-  SLOTS,
+  aggregate,
+  studios,
+  openSessionOf,
+  sessionsOfMonth,
+  availableSlots,
+  studioBusy,
+  coveredBy,
+  liveTargets,
+  sessionById,
+  userById,
+} from "@/lib/queries";
+import {
   addMonths,
   fmtDate,
   fmtDuration,
+  fmtMinutes,
   fmtMonth,
   fmtNum,
   fmtRp,
-  isSlotStartable,
   jakartaDate,
   jakartaMonth,
   jakartaTime,
   isValidMonth,
+  monthRange,
 } from "@/lib/time";
 
 export const metadata: Metadata = { title: "Sesi saya" };
@@ -42,39 +53,74 @@ export default async function HostPage({
 
   const open = openSessionOf(user.id);
   const studioList = studios();
+  const now = new Date();
+  const studioSlots = studioList.map((s) => ({
+    ...s,
+    busy: studioBusy(s.id, now),
+    slots: availableSlots(s.id, now),
+  }));
   const history = sessionsOfMonth(user.id, month);
-  const todaysSchedules = schedulesOnDate(today).filter((s) => s.user_id === user.id);
-  const used = new Set(sessionsOnDate(today).map((s) => `${s.studio_id}:${s.slot_start}`));
+  const summary = aggregate(monthRange(month), user.id);
   const studioName = (id: number) => studioList.find((s) => s.id === id)?.name ?? "—";
+  const cover = open ? coveredBy(open.id) : undefined;
+  const coverTarget = open?.cover_of ? sessionById(open.cover_of) : undefined;
+  const coverTargetName = coverTarget ? userById(coverTarget.user_id)?.name : undefined;
+  const targets = open ? [] : liveTargets(user.id);
 
   return (
-    <Shell
-      user={user}
-      title="Sesi saya"
-      sub={`${fmtDate(today)} · ${user.name}`}
-      actions={<Link className="btn btn-sm" href="/host/jadwal">Jadwal saya</Link>}
-    >
+    <Shell user={user} title="Sesi saya" sub={`${fmtDate(today)} · ${user.name}`}>
       <FlashBox flash={f} />
 
       {open?.status === "berjalan" ? (
         <section className="live-card">
           <div className="live-card-main">
-            <span className="badge badge-live">
-              <span className="dot dot-pulse" aria-hidden="true" /> Sedang live
-            </span>
+            <div className="row">
+              {cover ? (
+                <span className="badge badge-wait">Dibackup {cover.host}</span>
+              ) : (
+                <span className="badge badge-live">
+                  <span className="dot dot-pulse" aria-hidden="true" /> Sedang live
+                </span>
+              )}
+              {open.cover_of ? <span className="badge badge-wait">Backup</span> : null}
+            </div>
             <h2 className="live-studio">{studioName(open.studio_id)}</h2>
+            {open.cover_of ? (
+              <p className="muted small">
+                Menggantikan {coverTargetName ?? "host lain"} sejak {jakartaTime(open.started_at)}.
+              </p>
+            ) : null}
             <p className="muted small">
               Slot {open.slot_start}–{open.slot_end} · mulai {jakartaTime(open.started_at)}
             </p>
-            <div className="live-clock">
-              <span id={`durasi-${open.id}`}>
-                <LiveTimer startedAt={open.started_at} />
-              </span>
+            <div className="live-clock" id={`durasi-${open.id}`}>
+              <LiveTimer startedAt={open.started_at} />
             </div>
           </div>
           <div className="live-card-side">
-            <StopForm sessionId={open.id} />
-            <p className="muted small">Durasi dihitung dari waktu mulai aktual.</p>
+            {cover ? (
+              <p className="muted small">
+                Live kamu ditutup sementara oleh {cover.host}. Kamu live lagi otomatis setelah backup
+                selesai.
+              </p>
+            ) : open.cover_of ? (
+              <>
+                <StopForm
+                  sessionId={open.id}
+                  label="Selesai backup"
+                  title="Selesai backup?"
+                  confirmLabel="Ya, selesai"
+                  message="Host utama akan kembali live setelah backup selesai."
+                  danger={false}
+                />
+                <p className="muted small">Durasi backup dihitung terpisah dari sesi host utama.</p>
+              </>
+            ) : (
+              <>
+                <StopForm sessionId={open.id} />
+                <p className="muted small">Durasi dihitung dari waktu mulai aktual.</p>
+              </>
+            )}
           </div>
         </section>
       ) : null}
@@ -117,88 +163,54 @@ export default async function HostPage({
       ) : null}
 
       {!open ? (
-        <div className="split">
-          <Panel title="Jadwal Anda hari ini">
-            {todaysSchedules.length === 0 ? (
-              <Empty>Belum ada jadwal untuk hari ini. Kamu tetap bisa memulai sesi manual.</Empty>
-            ) : (
-              <ul className="slot-list">
-                {todaysSchedules.map((s) => {
-                  const canStart = isSlotStartable(s.slot_start, today);
-                  const passed = s.slot_end <= jakartaTime(Date.now());
-                  return (
-                    <li key={s.id}>
-                      <div>
-                        <strong>{s.studio}</strong>
-                        <div className="small muted">
-                          Slot {s.slot_start}–{s.slot_end}
-                        </div>
-                      </div>
-                      {canStart ? (
-                        <form action="/api/session/start" method="post">
-                          <input type="hidden" name="studio" value={s.studio_id} />
-                          <input type="hidden" name="slot" value={s.slot_start} />
-                          <SubmitButton className="btn btn-sm btn-primary" pendingLabel="Memproses…">Mulai</SubmitButton>
-                        </form>
-                      ) : (
-                        <span className="badge badge-mute">{passed ? "Lewat" : "Terjadwal"}</span>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </Panel>
+        <Panel title="Mulai sesi live">
+          <StartSessionForm studios={studioSlots} />
+          <p className="small muted">
+            Pilih studio dan jam mulai. Satu sesi = 1 jam. Setelah lewat 1 jam kamu tetap bisa lanjut atau berhenti.
+            Jadwal diatur di luar sistem.
+          </p>
+        </Panel>
+      ) : null}
 
-          <Panel title="Mulai sesi live manual">
-            <form action="/api/session/start" method="post" className="stack">
+      {!open ? (
+        <Panel title="Backup sesi live">
+          {targets.length === 0 ? (
+            <Empty>Tidak ada host lain yang sedang live saat ini.</Empty>
+          ) : (
+            <form action="/api/session/cover" method="post" className="stack">
               <div className="field">
-                <label htmlFor="studio">Studio</label>
-                <select id="studio" name="studio" required defaultValue="">
-                  <option value="" disabled>
-                    Pilih studio
-                  </option>
-                  {studioList.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
+                <label htmlFor="cover">Ganti host yang sedang live</label>
+                <select id="cover" name="cover" required>
+                  {targets.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.host} · {t.studio} · slot {t.slot_start}–{t.slot_end}
                     </option>
                   ))}
                 </select>
-              </div>
-              <div className="field">
-                <label htmlFor="slot">Slot</label>
-                <select id="slot" name="slot" required defaultValue="">
-                  <option value="" disabled>
-                    Pilih slot
-                  </option>
-                  {SLOTS.map((slot) => {
-                    const startable = isSlotStartable(slot.start, today);
-                    return (
-                      <option key={slot.start} value={slot.start} disabled={!startable}>
-                        {slot.start}–{slot.end}
-                        {startable ? "" : " · di luar waktu"}
-                      </option>
-                    );
-                  })}
-                </select>
                 <span className="field-hint">
-                  Slot terpakai ditolak server. Cek studio yang sudah dipakai di bawah.
+                  Studio dan slot mengikuti sesi yang digantikan. Setelah backup selesai, host utama live
+                  lagi.
                 </span>
               </div>
-              <SubmitButton className="btn btn-primary" pendingLabel="Memproses…">Mulai sesi</SubmitButton>
+              <SubmitButton className="btn btn-primary" pendingLabel="Memproses…">
+                Mulai backup
+              </SubmitButton>
             </form>
-            {used.size > 0 ? (
-              <p className="small muted used-today">
-                Terpakai hari ini:{" "}
-                {[...used].map((k) => {
-                  const i = k.indexOf(":");
-                  return `${studioName(Number(k.slice(0, i)))} ${k.slice(i + 1)}`;
-                }).join(" · ")}
-              </p>
-            ) : null}
-          </Panel>
-        </div>
+          )}
+        </Panel>
       ) : null}
+
+      <div className="grid-stats">
+        <Stat label="Sesi utama" value={fmtNum(summary.sessions)} note={fmtMonth(month)} />
+        <Stat label="Sesi backup" value={fmtNum(summary.backupSessions)} />
+        <Stat label="Jam utama" value={fmtMinutes(summary.minutes)} />
+        <Stat label="Jam backup" value={fmtMinutes(summary.backupMinutes)} />
+        <Stat
+          label="Total jam kerja"
+          value={fmtMinutes(summary.minutes + summary.backupMinutes)}
+          note={`${fmtMinutes(summary.minutes)} utama + ${fmtMinutes(summary.backupMinutes)} backup`}
+        />
+      </div>
 
       <Panel
         title={`Riwayat sesi · ${fmtMonth(month)}`}
@@ -234,24 +246,33 @@ export default async function HostPage({
                 </tr>
               </thead>
               <tbody>
-                {history.map((s) => (
-                  <tr key={s.id}>
-                    <td className="num">{fmtDate(s.date)}</td>
-                    <td>{s.studio}</td>
-                    <td className="num">{s.slot_start}</td>
-                    <td className="num">
-                      {jakartaTime(s.started_at)}–{jakartaTime(s.ended_at)}
-                    </td>
-                    <td className="num">{fmtDuration((s.ended_at ?? 0) - s.started_at)}</td>
-                    <td className="num">{fmtNum(s.viewers)}</td>
-                    <td className="num">{fmtRp(s.gmv)}</td>
-                    <td className="num">{fmtRp(s.commission)}</td>
-                    <td className="num">{fmtNum(s.closings)}</td>
-                    <td>
-                      <VerifyBadge verified={s.verified} />
-                    </td>
-                  </tr>
-                ))}
+                {history.map((s) => {
+                  const isCover = s.cover_of != null;
+                  return (
+                    <tr key={s.id}>
+                      <td className="num">{fmtDate(s.date)}</td>
+                      <td>
+                        {s.studio}
+                        {isCover ? (
+                          <>
+                            {" "}
+                            <span className="badge badge-wait">Backup → {s.covers_host ?? "host lain"}</span>
+                          </>
+                        ) : null}
+                      </td>
+                      <td className="num">{s.slot_start}</td>
+                      <td className="num">
+                        {jakartaTime(s.started_at)}–{jakartaTime(s.ended_at)}
+                      </td>
+                      <td className="num">{fmtDuration((s.ended_at ?? 0) - s.started_at)}</td>
+                      <td className="num">{isCover ? "—" : fmtNum(s.viewers)}</td>
+                      <td className="num">{isCover ? "—" : fmtRp(s.gmv)}</td>
+                      <td className="num">{isCover ? "—" : fmtRp(s.commission)}</td>
+                      <td className="num">{isCover ? "—" : fmtNum(s.closings)}</td>
+                      <td>{isCover ? <span className="small muted">—</span> : <VerifyBadge verified={s.verified} />}</td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

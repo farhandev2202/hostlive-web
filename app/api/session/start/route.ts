@@ -8,7 +8,11 @@ export async function POST(req: Request) {
   if (g instanceof NextResponse) return g;
 
   const form = await req.formData();
-  const res = startSession(g.user.id, Number(form.get("studio")), String(form.get("slot") ?? ""));
+  const res = startSession(
+    g.user.id,
+    Number(form.get("studio")),
+    String(form.get("slot") ?? ""),
+  );
   if (!res.ok) return back(req, "/host", "err", res.err);
   return back(req, "/host", "msg", "Sesi live dimulai. Selamat siaran!");
 }

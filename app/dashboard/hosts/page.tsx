@@ -67,7 +67,7 @@ export default async function Page({
                   <th scope="col">Status</th>
                   <th scope="col" className="num">Sesi bulan ini</th>
                   <th scope="col" className="num">GMV bulan ini</th>
-                  <th />
+                  <th scope="col" aria-label="Aksi" />
                 </tr>
               </thead>
               <tbody>
@@ -121,8 +121,7 @@ export default async function Page({
       </Panel>
 
       <p className="small muted">
-        Host nonaktif tetap tampil di laporan dan riwayat, tetapi tidak bisa dipilih pada jadwal maupun memulai live
-        baru.
+        Host nonaktif tetap tampil di laporan dan riwayat, tetapi tidak bisa memulai live baru.
       </p>
     </Shell>
   );

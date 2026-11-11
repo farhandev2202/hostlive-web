@@ -7,7 +7,6 @@ export type NavItem = { href: string; label: string; icon: string };
 
 const ADMIN_NAV: NavItem[] = [
   { href: "/dashboard", label: "Pantau live", icon: "◉" },
-  { href: "/dashboard/schedules", label: "Jadwal host", icon: "▦" },
   { href: "/dashboard/sessions", label: "Semua sesi", icon: "≡" },
   { href: "/dashboard/hosts", label: "Kelola host", icon: "◍" },
   { href: "/dashboard/reports", label: "Rekap bulanan", icon: "▤" },
@@ -15,7 +14,6 @@ const ADMIN_NAV: NavItem[] = [
 
 const HOST_NAV: NavItem[] = [
   { href: "/host", label: "Sesi saya", icon: "◉" },
-  { href: "/host/jadwal", label: "Jadwal saya", icon: "▦" },
   { href: "/host/performa", label: "Performa saya", icon: "▤" },
   { href: "/host/profil", label: "Profil", icon: "◍" },
 ];
@@ -88,7 +86,7 @@ export function Shell({
           {actions}
         </Topbar>
         <div className="content" id="konten">{children}</div>
-        <footer className="page-foot">Hostlive Dashboard v0.2.0 · Waktu Asia/Jakarta</footer>
+        <footer className="page-foot">Hostlive Dashboard v0.6.0 · Waktu Asia/Jakarta</footer>
       </main>
     </div>
   );
