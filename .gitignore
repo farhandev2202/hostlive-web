@@ -1,0 +1,23 @@
+node_modules/
+.next/
+.next-build/
+out/
+build/
+
+# Rahasia — jangan pernah di-commit
+.env
+.env.*
+!.env.example
+
+*.log
+.DS_Store
+next-env.d.ts
+tsconfig.tsbuildinfo
+
+# Backup sebelum redesign UI (lokal)
+.ui-backup/
+
+# Data/backup lokal yang tidak perlu di-commit
+*.xlsx
+*.bak
+.snapgent/
