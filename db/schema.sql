@@ -1,0 +1,174 @@
+-- Hostlive - skema MySQL 8 (adaptasi PRD bagian 4 dari SQLite)
+-- Waktu: epoch milidetik BIGINT. Tanggal: CHAR(10) 'YYYY-MM-DD' (WIB). Jam slot: menit sejak 00:00.
+
+CREATE DATABASE IF NOT EXISTS hostlive
+  CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+USE hostlive;
+
+CREATE TABLE IF NOT EXISTS hosts (
+  id VARCHAR(64) NOT NULL PRIMARY KEY,
+  username VARCHAR(64) NULL,
+  password_hash VARCHAR(255) NOT NULL,
+  email VARCHAR(160) NULL,
+  name VARCHAR(60) NOT NULL,
+  initials VARCHAR(4) NOT NULL,
+  role ENUM('host','admin') NOT NULL DEFAULT 'host',
+  active TINYINT(1) NOT NULL DEFAULT 1,
+  archived TINYINT(1) NOT NULL DEFAULT 0,
+  totp_secret VARCHAR(64) NULL, -- secret TOTP (base32), NULL bila 2FA nonaktif
+  totp_enabled_at BIGINT NULL, -- NULL = belum aktif / masih pending
+  totp_recovery_json TEXT NULL, -- array hash SHA-256 kode pemulihan
+  created_at BIGINT NOT NULL,
+  updated_at BIGINT NOT NULL,
+  UNIQUE KEY uniq_hosts_username (username)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS studios (
+  id VARCHAR(64) NOT NULL PRIMARY KEY,
+  name VARCHAR(40) NOT NULL,
+  sort_order INT NOT NULL DEFAULT 1,
+  open_hour TINYINT NOT NULL DEFAULT 6,
+  close_hour TINYINT NOT NULL DEFAULT 22,
+  dates_24h_json JSON NULL,
+  allowed_hosts_json JSON NULL,
+  active TINYINT(1) NOT NULL DEFAULT 1,
+  UNIQUE KEY uniq_studios_name (name),
+  CONSTRAINT chk_studios_hours CHECK (open_hour >= 0 AND open_hour <= 23 AND close_hour >= 1 AND close_hour <= 24 AND open_hour < close_hour)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS sessions (
+  id VARCHAR(64) NOT NULL PRIMARY KEY,
+  host_id VARCHAR(64) NOT NULL,
+  owner_uid VARCHAR(64) NOT NULL,
+  host_name VARCHAR(60) NOT NULL,
+  host_initials VARCHAR(4) NOT NULL,
+  studio_id VARCHAR(64) NOT NULL,
+  studio_name VARCHAR(40) NOT NULL,
+  date CHAR(10) NOT NULL,
+  slot_start SMALLINT NOT NULL,
+  slot_end SMALLINT NOT NULL,
+  started_at BIGINT NOT NULL,
+  ended_at BIGINT NULL,
+  viewers BIGINT NULL,
+  gmv BIGINT NULL,
+  commission BIGINT NULL,
+  closings BIGINT NULL,
+  status ENUM('berjalan','menunggu_hasil','selesai') NOT NULL DEFAULT 'berjalan',
+  verified TINYINT(1) NOT NULL DEFAULT 0,
+  cover_of VARCHAR(64) NULL,
+  covers_host_name VARCHAR(60) NULL,
+  note VARCHAR(500) NULL,
+  -- Kolom turunan untuk menegakkan aturan unik (MySQL tidak punya partial unique index).
+  -- NULL tidak ikut unik, jadi baris backup/tertutup bebas.
+  uniq_slot_key VARCHAR(160) GENERATED ALWAYS AS (
+    CASE WHEN cover_of IS NULL THEN CONCAT(studio_id, '|', date, '|', slot_start) ELSE NULL END
+  ) STORED,
+  uniq_open_host VARCHAR(64) GENERATED ALWAYS AS (
+    CASE WHEN status IN ('berjalan','menunggu_hasil') THEN host_id ELSE NULL END
+  ) STORED,
+  KEY idx_sessions_status (status),
+  KEY idx_sessions_owner (owner_uid),
+  KEY idx_sessions_started (started_at),
+  KEY idx_sessions_owner_started (owner_uid, started_at DESC),
+  KEY idx_sessions_status_started (status, started_at DESC),
+  KEY idx_sessions_date (date),
+  KEY idx_sessions_studio (studio_id),
+  KEY idx_sessions_cover_of (cover_of),
+  UNIQUE KEY uniq_sessions_slot (uniq_slot_key),
+  UNIQUE KEY uniq_sessions_open_host (uniq_open_host),
+  CONSTRAINT fk_sessions_host FOREIGN KEY (host_id) REFERENCES hosts(id) ON DELETE RESTRICT,
+  CONSTRAINT fk_sessions_studio FOREIGN KEY (studio_id) REFERENCES studios(id) ON DELETE RESTRICT
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS auth_sessions (
+  token CHAR(64) NOT NULL PRIMARY KEY, -- SHA-256 dari token mentah
+  host_id VARCHAR(64) NOT NULL,
+  expires_at BIGINT NOT NULL,
+  created_at BIGINT NOT NULL,
+  last_seen_at BIGINT NOT NULL DEFAULT 0, -- idle timeout
+  KEY idx_auth_host (host_id),
+  KEY idx_auth_expires (expires_at),
+  CONSTRAINT fk_auth_host FOREIGN KEY (host_id) REFERENCES hosts(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS login_challenges (
+  id CHAR(48) NOT NULL PRIMARY KEY,
+  host_id VARCHAR(64) NOT NULL,
+  expires_at BIGINT NOT NULL,
+  attempts INT NOT NULL DEFAULT 0,
+  created_at BIGINT NOT NULL,
+  KEY idx_login_challenges_expires (expires_at),
+  KEY idx_login_challenges_host (host_id),
+  CONSTRAINT fk_login_challenge_host FOREIGN KEY (host_id) REFERENCES hosts(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS audit_log (
+  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  at BIGINT NOT NULL,
+  actor_id VARCHAR(64) NOT NULL,
+  actor_name VARCHAR(60) NOT NULL,
+  action VARCHAR(40) NOT NULL,
+  entity_type VARCHAR(20) NOT NULL,
+  entity_id VARCHAR(128) NOT NULL,
+  summary VARCHAR(300) NOT NULL,
+  before_json JSON NULL,
+  after_json JSON NULL,
+  KEY idx_audit_at (at DESC, id DESC),
+  KEY idx_audit_entity (entity_type, entity_id)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS host_targets (
+  host_id VARCHAR(64) NOT NULL,
+  month CHAR(7) NOT NULL,
+  target_gmv BIGINT NOT NULL DEFAULT 0,
+  target_sessions INT NOT NULL DEFAULT 0,
+  updated_at BIGINT NOT NULL,
+  PRIMARY KEY (host_id, month),
+  CONSTRAINT chk_targets_gmv CHECK (target_gmv >= 0 AND target_gmv <= 100000000000),
+  CONSTRAINT chk_targets_sessions CHECK (target_sessions >= 0 AND target_sessions <= 1000),
+  CONSTRAINT fk_targets_host FOREIGN KEY (host_id) REFERENCES hosts(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS tiktok_orders (
+  order_id VARCHAR(64) NOT NULL PRIMARY KEY,
+  studio_id VARCHAR(64) NOT NULL,
+  session_id VARCHAR(64) NULL,
+  order_at BIGINT NOT NULL,
+  order_date CHAR(10) NOT NULL,
+  slot_start SMALLINT NOT NULL,
+  store_name VARCHAR(120) NOT NULL DEFAULT '',
+  product_name VARCHAR(255) NOT NULL,
+  payment_status VARCHAR(64) NOT NULL,
+  raw_gmv BIGINT NOT NULL DEFAULT 0,
+  gmv BIGINT NOT NULL DEFAULT 0,
+  commission BIGINT NOT NULL DEFAULT 0,
+  commission_source ENUM('actual','estimated','none') NOT NULL DEFAULT 'none',
+  qty INT NOT NULL DEFAULT 1,
+  returned_qty INT NOT NULL DEFAULT 0,
+  imported_at BIGINT NOT NULL,
+  KEY idx_tiktok_studio_date (studio_id, order_date),
+  KEY idx_tiktok_session (session_id),
+  CONSTRAINT fk_tiktok_studio FOREIGN KEY (studio_id) REFERENCES studios(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS order_adjustments (
+  order_id VARCHAR(64) NOT NULL PRIMARY KEY,
+  studio_id VARCHAR(64) NOT NULL,
+  session_id VARCHAR(64) NULL,
+  host_id VARCHAR(64) NULL,
+  order_date CHAR(10) NOT NULL,
+  order_month CHAR(7) NOT NULL,
+  detected_month CHAR(7) NOT NULL,
+  store_name VARCHAR(120) NOT NULL DEFAULT '',
+  product_name VARCHAR(255) NOT NULL,
+  prev_status VARCHAR(64) NOT NULL,
+  new_status VARCHAR(64) NOT NULL,
+  prev_gmv BIGINT NOT NULL DEFAULT 0,
+  new_gmv BIGINT NOT NULL DEFAULT 0,
+  gap_gmv BIGINT NOT NULL DEFAULT 0,
+  prev_commission BIGINT NOT NULL DEFAULT 0,
+  new_commission BIGINT NOT NULL DEFAULT 0,
+  detected_at BIGINT NOT NULL,
+  KEY idx_adj_host_order_month (host_id, order_month),
+  KEY idx_adj_host_detected_month (host_id, detected_month)
+) ENGINE=InnoDB;

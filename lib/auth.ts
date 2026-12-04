@@ -1,72 +1,71 @@
-import { randomBytes } from "node:crypto";
-import { cookies } from "next/headers";
-import { redirect } from "next/navigation";
-import { db, type User } from "./db";
-import { verifyPassword } from "./password";
+import { createHash, randomBytes } from 'node:crypto';
+import { cookies } from 'next/headers';
+import type { RowDataPacket } from 'mysql2/promise';
+import { query, execute } from './db';
+import { mapHost } from './mappers';
+import type { Host } from './types';
 
-export const COOKIE_NAME = "hostlive_token";
-const WEEK_MS = 7 * 24 * 3_600_000;
+export const COOKIE_NAME = 'hostlive_session';
+export const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 hari
+/** Sesi dianggap mati bila tidak dipakai selama ini (idle timeout). */
+export const SESSION_IDLE_MS = 8 * 60 * 60 * 1000; // 8 jam
+/** Seberapa sering last_seen_at ditulis ulang (hindari 1 UPDATE per request). */
+const TOUCH_INTERVAL_MS = 5 * 60 * 1000;
 
-export function createToken(userId: number): string {
-  const token = randomBytes(32).toString("hex");
-  db().prepare("INSERT INTO auth_sessions (token, user_id, expires_at) VALUES (?,?,?)").run(
-    token,
-    userId,
-    Date.now() + WEEK_MS,
+/** Token disimpan sebagai hash SHA-256; bocornya isi tabel tidak langsung memberi sesi. */
+const hashToken = (token: string): string => createHash('sha256').update(token).digest('hex');
+
+export async function createSessionToken(hostId: string): Promise<{ token: string; expiresAt: number }> {
+  const token = randomBytes(32).toString('hex');
+  const now = Date.now();
+  const expiresAt = now + SESSION_TTL_MS;
+  await execute(
+    'INSERT INTO auth_sessions (token, host_id, expires_at, created_at, last_seen_at) VALUES (?, ?, ?, ?, ?)',
+    [hashToken(token), hostId, expiresAt, now, now],
   );
-  return token;
+  return { token, expiresAt };
 }
 
-export function deleteToken(token: string): void {
-  db().prepare("DELETE FROM auth_sessions WHERE token = ?").run(token);
+export async function deleteSessionToken(token: string): Promise<void> {
+  await execute('DELETE FROM auth_sessions WHERE token = ?', [hashToken(token)]);
 }
 
-export function deleteUserTokens(userId: number, except?: string): void {
-  if (except) {
-    db().prepare("DELETE FROM auth_sessions WHERE user_id = ? AND token <> ?").run(userId, except);
-  } else {
-    db().prepare("DELETE FROM auth_sessions WHERE user_id = ?").run(userId);
-  }
+/** Hapus semua token milik host (dipakai saat ganti password / nonaktif / arsip). */
+export async function revokeHostTokens(hostId: string): Promise<void> {
+  await execute('DELETE FROM auth_sessions WHERE host_id = ?', [hostId]);
 }
 
-/** Baca user dari cookie; token kedaluwarsa atau akun nonaktif = tidak login */
-export async function currentUser(): Promise<User | null> {
-  const jar = await cookies();
-  const token = jar.get(COOKIE_NAME)?.value;
+/**
+ * Ambil user dari cookie. Valid bila token ada, belum kedaluwarsa, belum idle
+ * terlalu lama, dan host tidak diarsipkan (PRD 7.1 langkah 6).
+ */
+export async function getCurrentUser(): Promise<Host | null> {
+  const store = await cookies();
+  const token = store.get(COOKIE_NAME)?.value;
   if (!token) return null;
-  const row = db()
-    .prepare(
-      `SELECT u.* FROM auth_sessions a JOIN users u ON u.id = a.user_id
-       WHERE a.token = ? AND a.expires_at > ?`,
-    )
-    .get(token, Date.now()) as User | undefined;
-  if (!row || row.active !== 1) return null;
-  return row;
+
+  const tokenHash = hashToken(token);
+  const now = Date.now();
+  const rows = await query<RowDataPacket>(
+    `SELECT h.*, a.last_seen_at AS session_last_seen FROM auth_sessions a
+     JOIN hosts h ON h.id = a.host_id
+     WHERE a.token = ? AND a.expires_at > ? AND a.last_seen_at > ? AND h.archived = 0`,
+    [tokenHash, now, now - SESSION_IDLE_MS],
+  );
+  if (!rows.length) return null;
+
+  // Perpanjang idle timeout secara berkala (bukan tiap request).
+  const lastSeen = Number(rows[0].session_last_seen || 0);
+  if (now - lastSeen > TOUCH_INTERVAL_MS) {
+    execute('UPDATE auth_sessions SET last_seen_at = ? WHERE token = ?', [now, tokenHash]).catch(() => {});
+  }
+
+  return mapHost(rows[0]);
 }
 
-export async function currentToken(): Promise<string | undefined> {
-  const jar = await cookies();
-  return jar.get(COOKIE_NAME)?.value;
-}
-
-export async function requireHost(): Promise<User> {
-  const user = await currentUser();
-  if (!user) redirect("/login-user");
-  if (user.role !== "host") redirect("/dashboard");
-  return user;
-}
-
-export async function requireAdmin(): Promise<User> {
-  const user = await currentUser();
-  if (!user) redirect("/login-admin");
-  if (user.role !== "admin") redirect("/host");
-  return user;
-}
-
-export function authenticate(email: string, password: string): User | null {
-  const row = db()
-    .prepare("SELECT * FROM users WHERE lower(email) = ?")
-    .get(email.trim().toLowerCase()) as User | undefined;
-  if (!row || row.active !== 1) return null;
-  return verifyPassword(password, row.password_hash) ? row : null;
-}
+export const COOKIE_OPTIONS = {
+  httpOnly: true,
+  sameSite: 'lax' as const,
+  secure: process.env.NODE_ENV === 'production',
+  path: '/',
+};

@@ -1,0 +1,503 @@
+/* Penyesuaian kecil di atas template Flat Able.
+   Semua warna/ukuran tetap mengikuti style.css bawaan template. */
+
+/* Template memakai <label> untuk caption menu; aplikasi memakai <span>
+   agar tidak dianggap label form oleh browser. Samakan perilakunya. */
+.pcoded-navbar .pcoded-inner-navbar li.pcoded-menu-caption > span {
+  display: inline-block;
+  margin-bottom: 0;
+  transition: all 0.3s ease-in-out;
+}
+
+.pcoded-navbar.navbar-collapsed .pcoded-inner-navbar li.pcoded-menu-caption > span {
+  transform: rotateY(-90deg);
+  transform-origin: 0 0;
+  opacity: 0;
+}
+
+.pcoded-navbar.navbar-collapsed:hover .pcoded-inner-navbar li.pcoded-menu-caption > span {
+  transform: rotateY(0deg);
+  opacity: 1;
+}
+
+/* Sidebar dan header tetap di tempat saat halaman panjang. */
+.pcoded-header {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 1029;
+}
+
+.pcoded-navbar {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  height: auto;
+}
+
+.pcoded-navbar .scroll-div.navbar-content {
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.pcoded-main-container {
+  padding-top: 56px;
+}
+
+/* Backdrop sidebar mobile. */
+.hl-sidebar-backdrop {
+  position: fixed;
+  top: 56px;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 1027;
+  background: rgba(44, 62, 80, 0.45);
+  animation: hl-backdrop-in 0.2s ease-out;
+}
+
+body.hl-nav-open {
+  overflow: hidden;
+}
+
+@keyframes hl-backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* Menu pengguna khusus header mobile (menggantikan panel collapse). */
+.pcoded-header .m-header .mobile-user-menu {
+  display: none;
+}
+
+@media (max-width: 991.98px) {
+  .pcoded-header .m-header .mobile-user-menu {
+    display: block;
+    margin-left: auto;
+    padding-right: 8px;
+  }
+
+  .pcoded-header .m-header .mobile-user-menu .dropdown-toggle {
+    color: #fff;
+  }
+
+  .pcoded-header .m-header .mobile-user-menu .dropdown-menu {
+    position: absolute;
+    top: 100%;
+    right: 0;
+    left: auto;
+    margin-top: 8px;
+    width: 280px;
+    max-width: calc(100vw - 24px);
+    min-width: 220px;
+    z-index: 1030;
+  }
+}
+
+/* ---------- Skala visual lebih ringkas dan tenang ---------- */
+body {
+  font-size: 13.5px;
+}
+
+.pcoded-content {
+  padding: 20px;
+}
+
+.page-header .page-block {
+  padding: 18px 0 14px;
+}
+
+.page-header h5 {
+  margin-bottom: 0.4rem;
+  font-size: 0.9375rem;
+}
+
+.breadcrumb {
+  font-size: 0.8125rem;
+}
+
+.card .card-header {
+  padding: 16px 18px;
+}
+
+.card .card-body {
+  padding: 18px;
+}
+
+.card .card-header h5 {
+  font-size: 0.875rem;
+}
+
+.card-body h4 {
+  font-size: 1.25rem;
+}
+
+.table {
+  font-size: 0.8125rem;
+}
+
+.table td,
+.table th {
+  padding: 0.7rem 0.65rem;
+}
+
+.table thead th {
+  font-size: 0.75rem;
+}
+
+.hl-stat-card .row-table h4 {
+  font-size: 1.35rem;
+}
+
+.hl-stat-card .row-table h6 {
+  font-size: 0.8125rem;
+}
+
+.badge {
+  font-size: 0.6875rem;
+}
+
+.btn {
+  font-size: 0.8125rem;
+}
+
+.form-control {
+  font-size: 0.8125rem;
+}
+
+.pcoded-inner-navbar .nav-link {
+  font-size: 0.8125rem;
+}
+
+.pcoded-header .navbar-nav > li {
+  font-size: 0.8125rem;
+}
+
+/* ---------- Responsive tabel: kartu di mobile, tablet, dan laptop kecil ---------- */
+@media (max-width: 1199.98px) {
+  .hl-mobile-cards {
+    border-collapse: separate;
+    border-spacing: 0;
+  }
+
+  .hl-mobile-cards thead {
+    display: none;
+  }
+
+  .hl-mobile-cards tbody {
+    display: block;
+    padding: 8px;
+  }
+
+  .hl-mobile-cards tr {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    margin: 0 0 12px;
+    padding: 12px;
+    background: #fff;
+    border: 1px solid #e9ecef;
+    border-radius: 8px;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  }
+
+  .hl-mobile-cards tr:last-child {
+    margin-bottom: 0;
+  }
+
+  .hl-mobile-cards tr.table-warning {
+    background: #fffdf5;
+    border-color: #f0e2b6;
+    box-shadow: inset 3px 0 0 #f1c40f;
+  }
+
+  .hl-mobile-cards tr.table-warning > td {
+    background: transparent !important;
+  }
+
+  .hl-mobile-cards td {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    width: 100%;
+    min-width: 0;
+    padding: 5px 0;
+    border: 0 !important;
+    text-align: right;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+
+  .hl-mobile-cards td:first-child,
+  .hl-mobile-cards td:last-child {
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+  }
+
+  .hl-mobile-cards td::before {
+    content: attr(data-label);
+    flex: 0 0 40%;
+    text-align: left;
+    color: #6c757d;
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1.4;
+  }
+
+  .hl-mobile-cards td[data-label=""]::before,
+  .hl-mobile-cards td.hl-card-title::before,
+  .hl-mobile-cards td.hl-card-actions::before,
+  .hl-mobile-cards td.hl-card-check::before {
+    display: none;
+  }
+
+  .hl-mobile-cards td.hl-card-title {
+    order: -1;
+    display: block;
+    padding: 0 0 8px;
+    margin-bottom: 4px;
+    border-bottom: 1px solid #eef0f3 !important;
+    text-align: left;
+    font-size: 1rem;
+  }
+
+  .hl-mobile-cards td.hl-card-title > strong,
+  .hl-mobile-cards td.hl-card-title > a {
+    font-size: 0.9375rem;
+  }
+
+  .hl-mobile-cards td.hl-card-actions {
+    order: 99;
+    justify-content: flex-end;
+    padding-top: 10px;
+  }
+
+  .hl-mobile-cards td.hl-card-check {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    width: auto;
+    padding: 0;
+  }
+
+  .hl-mobile-cards td.hl-card-check input {
+    width: 18px;
+    height: 18px;
+  }
+
+  .hl-mobile-cards tr.hl-card-has-check td.hl-card-title {
+    padding-right: 30px;
+  }
+
+  .hl-mobile-cards tr.hl-card-detail {
+    grid-column: 1 / -1;
+    margin-top: -4px;
+  }
+
+  .hl-mobile-cards td[colspan] {
+    display: block;
+    padding: 0;
+    text-align: left;
+  }
+
+  .hl-mobile-cards td[colspan]::before {
+    display: none;
+  }
+
+  .hl-mobile-cards td .badge {
+    display: inline-block;
+  }
+
+  .hl-mobile-cards td small {
+    max-width: 100%;
+    word-break: break-all;
+  }
+
+  /* Rekap bulanan: metrik disusun dua kolom agar tidak terlalu panjang. */
+  .hl-mobile-cards.hl-report-cards tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 16px;
+    row-gap: 2px;
+  }
+
+  .hl-mobile-cards.hl-report-cards td {
+    display: block;
+    padding: 4px 0;
+    text-align: left;
+  }
+
+  .hl-mobile-cards.hl-report-cards td::before {
+    display: block;
+    margin-bottom: 1px;
+  }
+
+  .hl-mobile-cards.hl-report-cards td.hl-card-title,
+  .hl-mobile-cards.hl-report-cards td[data-label="Target GMV"] {
+    grid-column: 1 / -1;
+  }
+
+  .hl-mobile-cards .progress {
+    min-width: 110px;
+  }
+
+  /* Filter bar di card header */
+  .hl-filter-bar {
+    width: 100%;
+    margin-top: 0.75rem;
+  }
+
+  .hl-filter-bar .form-control,
+  .hl-filter-bar .btn {
+    width: 100% !important;
+    margin-right: 0 !important;
+    margin-left: 0 !important;
+    margin-bottom: 0.5rem !important;
+  }
+
+  .hl-filter-bar .btn:last-child {
+    margin-bottom: 0 !important;
+  }
+
+  /* Ringkasan dashboard lebih ringkas */
+  .hl-stat-card .row-table > [class*="col-"] {
+    padding-top: 0.75rem;
+    padding-bottom: 0.75rem;
+  }
+
+  .hl-stat-card .row-table h4 {
+    margin-bottom: 0.1rem;
+    font-size: 1.25rem;
+  }
+
+  .hl-stat-card .row-table h6 {
+    font-size: 0.75rem;
+  }
+
+  /* Spasi halaman lebih nyaman di layar sempit */
+  .pcoded-content .page-header {
+    padding: 0;
+  }
+
+  .pcoded-content .page-header .page-block {
+    padding: 14px 0 10px;
+  }
+
+  .pcoded-content .card {
+    margin-bottom: 0.75rem;
+  }
+
+  .pcoded-content .card-header {
+    padding: 12px 14px;
+  }
+
+  .pcoded-content .card-body {
+    padding: 14px;
+  }
+
+  .pcoded-content .table-card .card-body {
+    padding: 0;
+  }
+}
+
+/* Mobile: padding konten lebih hemat. */
+@media (max-width: 767.98px) {
+  .pcoded-content {
+    padding: 16px 14px;
+  }
+
+  .hl-session-action {
+    width: 100%;
+  }
+}
+
+@media (max-width: 575.98px) {
+  .pcoded-content {
+    padding: 14px 12px;
+  }
+
+  .hl-perf-month {
+    width: 100% !important;
+    margin-top: 0.5rem;
+  }
+
+  .pcoded-content .card-header.d-flex {
+    flex-wrap: wrap;
+  }
+
+  .pcoded-content .card-header.d-flex > .btn {
+    width: 100%;
+    margin-top: 0.5rem;
+  }
+}
+
+@media (min-width: 360px) and (max-width: 991.98px) {
+  .hl-perf-stats .col-xl-3 {
+    flex: 0 0 50%;
+    max-width: 50%;
+  }
+
+  .hl-perf-stats .flat-card h4 {
+    font-size: 1.25rem;
+  }
+
+  .hl-perf-stats .flat-card h6 {
+    font-size: 0.72rem;
+    white-space: nowrap;
+  }
+}
+
+@media (min-width: 768px) and (max-width: 991.98px) {
+  .pcoded-content {
+    padding: 18px 20px;
+  }
+
+  .pcoded-content .page-block {
+    padding: 18px 0 14px;
+  }
+
+  .pcoded-content .card-header {
+    padding: 16px 18px;
+  }
+
+  .pcoded-content .card-body {
+    padding: 18px;
+  }
+}
+
+/* Tablet / laptop kecil: dua kartu per baris agar tidak terlalu melebar. */
+@media (min-width: 576px) and (max-width: 1199.98px) {
+  .hl-mobile-cards tbody {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .hl-mobile-cards tr {
+    margin-bottom: 0;
+  }
+
+  .hl-mobile-cards tr:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+
+  .hl-filter-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 0.75rem;
+  }
+
+  .hl-filter-bar .form-control,
+  .hl-filter-bar .btn {
+    width: auto !important;
+    flex: 1 1 160px;
+    margin: 0 !important;
+  }
+}

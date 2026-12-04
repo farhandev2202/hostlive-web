@@ -1,0 +1,314 @@
+"use client";
+
+import { useState, useEffect } from 'react';
+import Link from 'next/link';
+import { Home, ChevronRight, UserPlus, CheckCircle2, AlertCircle, X } from 'lucide-react';
+import { useAuth } from '@/components/providers/AuthProvider';
+import { createHost, updateHost, deleteHost } from '@/lib/api-service';
+import { useRouter } from 'next/navigation';
+import { useHosts } from '@/features/hosts/hooks/useHosts';
+import { HostTable } from '@/features/hosts/components/HostTable';
+import type { Host } from '@/features/hosts/types';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Badge } from '@/components/ui/badge';
+import { Pagination, usePagination } from '@/components/ui/pagination';
+
+interface HostFormData {
+  name: string;
+  username: string;
+  email: string;
+  password: string;
+  active: boolean;
+  role: 'host' | 'admin';
+}
+
+const emptyCreate: HostFormData = { name: '', username: '', email: '', password: '', active: true, role: 'host' };
+
+export default function HostsPage() {
+  const { user, loading: authLoading } = useAuth();
+  const router = useRouter();
+  const { hosts, loading, error: fetchError, refetch } = useHosts();
+  const hostsPager = usePagination(hosts, 10);
+  const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [createData, setCreateData] = useState<HostFormData>(emptyCreate);
+  const [editTarget, setEditTarget] = useState<Host | null>(null);
+  const [editData, setEditData] = useState<HostFormData>(emptyCreate);
+
+  useEffect(() => {
+    if (!authLoading && !user) {
+      router.push('/login');
+      return;
+    }
+    if (user && user.role !== 'admin') {
+      router.push('/host');
+      return;
+    }
+  }, [user, authLoading, router]);
+
+  useEffect(() => {
+    if (fetchError) setError(fetchError);
+  }, [fetchError]);
+
+  const handleCreate = async () => {
+    setError(null);
+    setSuccess(null);
+    const res = await createHost({
+      name: createData.name,
+      username: createData.username,
+      password: createData.password,
+      email: createData.email || undefined,
+      role: createData.role,
+    });
+    if (res.ok) {
+      setSuccess(`Host ${createData.name} berhasil dibuat.`);
+      setShowCreateModal(false);
+      setCreateData(emptyCreate);
+      await refetch();
+    } else {
+      setError(res.err);
+    }
+  };
+
+  const openEdit = (host: Host) => {
+    setEditData({
+      name: host.name,
+      username: host.username || '',
+      email: host.email || '',
+      password: '',
+      active: host.active,
+      role: host.role === 'admin' ? 'admin' : 'host',
+    });
+    setEditTarget(host);
+  };
+
+  const handleEdit = async () => {
+    if (!editTarget) return;
+    setError(null);
+    setSuccess(null);
+    const payload: Record<string, unknown> = {
+      name: editData.name,
+      username: editData.username,
+      email: editData.email,
+      active: editData.active,
+      role: editData.role,
+    };
+    if (editData.password) payload.password = editData.password;
+    const res = await updateHost(editTarget.id, payload);
+    if (res.ok) {
+      setSuccess(`Host ${editData.name} berhasil diperbarui.`);
+      setEditTarget(null);
+      await refetch();
+    } else {
+      setError(res.err);
+    }
+  };
+
+  const handleToggleActive = async (host: Host) => {
+    const res = await updateHost(host.id, { active: !host.active });
+    if (res.ok) {
+      setSuccess(`Status ${host.name} berhasil diubah.`);
+      await refetch();
+    } else {
+      setError(res.err);
+    }
+  };
+
+  const handleDelete = async (host: Host) => {
+    if (!confirm(`Hapus atau arsipkan host ${host.name}?`)) return;
+    const res = await deleteHost(host.id);
+    if (res.ok) {
+      setSuccess(res.archived ? `Host ${host.name} diarsipkan.` : `Host ${host.name} dihapus permanen.`);
+      await refetch();
+    } else {
+      setError(res.err);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-1">
+          <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
+            <Link href="/dashboard" aria-label="Dashboard" className="-m-1 rounded p-1 hover:text-foreground">
+              <Home className="h-3.5 w-3.5" />
+            </Link>
+            <ChevronRight className="h-3.5 w-3.5" />
+            <span className="font-medium text-foreground">Host</span>
+          </div>
+          <h1 className="text-[26px] font-semibold leading-tight tracking-tight text-foreground">Manajemen Host</h1>
+          <p className="text-sm text-muted-foreground">Tambah, ubah, aktifkan/nonaktifkan, atau arsipkan akun host.</p>
+        </div>
+
+        <Button type="button" onClick={() => setShowCreateModal(true)}>
+          <UserPlus className="mr-2 h-4 w-4" />
+          Tambah Host
+        </Button>
+      </div>
+
+      {success && (
+        <div className="flex items-center justify-between gap-3 rounded-lg border border-success/30 bg-success/10 px-4 py-3 text-sm text-success" role="status">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="h-4 w-4 shrink-0" />
+            <span>{success}</span>
+          </div>
+          <button type="button" onClick={() => setSuccess(null)} className="rounded p-1 hover:bg-success/15" aria-label="Tutup">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+
+      {error && (
+        <div className="flex items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive" role="alert">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="h-4 w-4 shrink-0" />
+            <span>{error}</span>
+          </div>
+          <button type="button" onClick={() => setError(null)} className="rounded p-1 hover:bg-destructive/15" aria-label="Tutup">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between">
+          <CardTitle>Daftar Host</CardTitle>
+          <Badge variant="secondary">{hosts.length} akun</Badge>
+        </CardHeader>
+        <CardContent className="p-0">
+          <div className="overflow-x-auto">
+            <HostTable
+              hosts={hostsPager.pagedItems}
+              loading={loading}
+              onEdit={openEdit}
+              onToggleActive={handleToggleActive}
+              onDelete={handleDelete}
+            />
+          </div>
+          {!loading && (
+            <Pagination
+              page={hostsPager.page}
+              pageSize={hostsPager.pageSize}
+              totalItems={hostsPager.totalItems}
+              totalPages={hostsPager.totalPages}
+              onPageChange={hostsPager.setPage}
+              onPageSizeChange={hostsPager.setPageSize}
+            />
+          )}
+        </CardContent>
+      </Card>
+
+      {showCreateModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs" role="dialog" aria-modal="true">
+          <Card className="w-full max-w-md shadow-2xl">
+            <CardHeader className="flex flex-row items-center justify-between border-b border-border pb-4">
+              <CardTitle>Tambah Host Baru</CardTitle>
+              <button type="button" onClick={() => setShowCreateModal(false)} className="rounded-lg p-1 text-muted-foreground hover:bg-accent" aria-label="Tutup">
+                <X className="h-5 w-5" />
+              </button>
+            </CardHeader>
+            <CardContent className="space-y-4 pt-5">
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium text-foreground" htmlFor="create-name">Nama Lengkap</label>
+                <Input id="create-name" name="name" value={createData.name} onChange={(e) => setCreateData({ ...createData, name: e.target.value })} placeholder="Contoh: Raka Pratama" />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium text-foreground" htmlFor="create-username">Username</label>
+                <Input id="create-username" name="username" value={createData.username} onChange={(e) => setCreateData({ ...createData, username: e.target.value })} placeholder="Minimal 3 karakter" />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium text-foreground" htmlFor="create-email">Email (opsional)</label>
+                <Input id="create-email" name="email" type="email" value={createData.email} onChange={(e) => setCreateData({ ...createData, email: e.target.value })} placeholder="host@example.com" />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium text-foreground" htmlFor="create-password">Password</label>
+                <Input id="create-password" name="password" type="password" autoComplete="new-password" value={createData.password} onChange={(e) => setCreateData({ ...createData, password: e.target.value })} placeholder="Min. 12 karakter (huruf + angka)" />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium text-foreground" htmlFor="create-role">Role</label>
+                <select
+                  id="create-role"
+                  name="role"
+                  value={createData.role}
+                  onChange={(e) => setCreateData({ ...createData, role: e.target.value === 'admin' ? 'admin' : 'host' })}
+                  className="flex h-10 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                >
+                  <option value="host">Host</option>
+                  <option value="admin">Admin</option>
+                </select>
+                <p className="text-xs text-muted-foreground">Admin dapat mengakses dashboard pengelola.</p>
+              </div>
+              <div className="flex justify-end gap-2 border-t border-border pt-4">
+                <Button type="button" variant="outline" onClick={() => setShowCreateModal(false)}>Batal</Button>
+                <Button type="button" onClick={handleCreate}>Simpan</Button>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      )}
+
+      {editTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs" role="dialog" aria-modal="true">
+          <Card className="w-full max-w-md shadow-2xl">
+            <CardHeader className="flex flex-row items-center justify-between border-b border-border pb-4">
+              <CardTitle>Ubah Host</CardTitle>
+              <button type="button" onClick={() => setEditTarget(null)} className="rounded-lg p-1 text-muted-foreground hover:bg-accent" aria-label="Tutup">
+                <X className="h-5 w-5" />
+              </button>
+            </CardHeader>
+            <CardContent className="space-y-4 pt-5">
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium text-foreground" htmlFor="edit-name">Nama Lengkap</label>
+                <Input id="edit-name" name="name" value={editData.name} onChange={(e) => setEditData({ ...editData, name: e.target.value })} />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium text-foreground" htmlFor="edit-username">Username</label>
+                <Input id="edit-username" name="username" value={editData.username} onChange={(e) => setEditData({ ...editData, username: e.target.value })} />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium text-foreground" htmlFor="edit-email">Email</label>
+                <Input id="edit-email" name="email" type="email" value={editData.email} onChange={(e) => setEditData({ ...editData, email: e.target.value })} />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium text-foreground" htmlFor="edit-password">Password Baru (opsional)</label>
+                <Input id="edit-password" name="password" type="password" autoComplete="new-password" value={editData.password} onChange={(e) => setEditData({ ...editData, password: e.target.value })} placeholder="Kosongkan jika tidak diubah" />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium text-foreground" htmlFor="edit-role">Role</label>
+                <select
+                  id="edit-role"
+                  name="role"
+                  value={editData.role}
+                  onChange={(e) => setEditData({ ...editData, role: e.target.value === 'admin' ? 'admin' : 'host' })}
+                  className="flex h-10 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                >
+                  <option value="host">Host</option>
+                  <option value="admin">Admin</option>
+                </select>
+                <p className="text-xs text-muted-foreground">Mengubah role akan memaksa user login ulang.</p>
+              </div>
+              <label className="flex items-center gap-2 text-sm font-medium text-foreground">
+                <input
+                  id="edit-active"
+                  name="active"
+                  type="checkbox"
+                  checked={editData.active}
+                  onChange={(e) => setEditData({ ...editData, active: e.target.checked })}
+                  className="h-4 w-4 rounded border-input text-primary focus:ring-ring"
+                />
+                <span>Akun Aktif</span>
+              </label>
+              <div className="flex justify-end gap-2 border-t border-border pt-4">
+                <Button type="button" variant="outline" onClick={() => setEditTarget(null)}>Batal</Button>
+                <Button type="button" onClick={handleEdit}>Simpan</Button>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      )}
+    </div>
+  );
+}

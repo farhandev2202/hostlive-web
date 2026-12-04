@@ -1,11 +1,7 @@
-import { redirect } from "next/navigation";
-import { currentUser } from "@/lib/auth";
+import { redirect } from 'next/navigation';
+import { getCurrentUser } from '@/lib/auth';
 
-export const dynamic = "force-dynamic";
-
-// §5.1: akar mengarahkan sesuai role / status login
-export default async function Page() {
-  const user = await currentUser();
-  if (!user) redirect("/login-user");
-  redirect(user.role === "admin" ? "/dashboard" : "/host");
+export default async function HomePage() {
+  const user = await getCurrentUser();
+  redirect(user ? (user.role === 'admin' ? '/dashboard' : '/host') : '/login');
 }
