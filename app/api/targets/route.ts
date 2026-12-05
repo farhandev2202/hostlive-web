@@ -14,10 +14,10 @@ export async function GET(req: Request) {
   const month = url.searchParams.get('month') || '';
   if (!isValidMonth(month)) return fail('Bulan tidak valid.', 400);
   const rows = await query<RowDataPacket>(
-    r.user.role === 'admin'
+    (r.user.role === 'admin' || r.user.role === 'owner')
       ? 'SELECT * FROM host_targets WHERE month = ?'
       : 'SELECT * FROM host_targets WHERE month = ? AND host_id = ?',
-    r.user.role === 'admin' ? [month] : [month, r.user.id],
+    (r.user.role === 'admin' || r.user.role === 'owner') ? [month] : [month, r.user.id],
   );
   return ok({
     targets: rows.map((t) => ({

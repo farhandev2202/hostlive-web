@@ -8,13 +8,16 @@ import type { Host } from '../types';
 
 interface HostTableProps {
   hosts: Host[];
+  accountMode?: boolean;
   loading?: boolean;
+  canEdit?: (host: Host) => boolean;
+  canChangeStatus?: (host: Host) => boolean;
   onEdit?: (host: Host) => void;
   onToggleActive?: (host: Host) => void;
   onDelete?: (host: Host) => void;
 }
 
-export function HostTable({ hosts, loading = false, onEdit, onToggleActive, onDelete }: HostTableProps) {
+export function HostTable({ hosts, accountMode = false, loading = false, onEdit, onToggleActive, onDelete, canEdit, canChangeStatus }: HostTableProps) {
   if (loading) {
     return (
       <div className="px-6 py-8 text-center text-sm text-muted-foreground" role="status">
@@ -46,7 +49,7 @@ export function HostTable({ hosts, loading = false, onEdit, onToggleActive, onDe
                   {h.initials}
                 </div>
                 <div className="min-w-0">
-                  <Link href={'/dashboard/hosts/'+encodeURIComponent(h.id)} className="block break-words font-semibold hover:underline">{h.name}</Link>
+                  {accountMode ? <span className="block break-words font-semibold hover:underline">{h.name}</span> : <Link href={'/dashboard/hosts/'+encodeURIComponent(h.id)} className="block break-words font-semibold hover:underline">{h.name}</Link>}
                   <div className="truncate font-mono text-xs text-muted-foreground">
                     @{h.username || '-'} {h.email ? `· ${h.email}` : ''}
                   </div>
@@ -54,7 +57,7 @@ export function HostTable({ hosts, loading = false, onEdit, onToggleActive, onDe
               </div>
               <div className="flex flex-wrap items-center justify-end gap-1.5">
                 <Badge variant={h.role === 'admin' ? 'default' : 'secondary'}>
-                  {h.role === 'admin' ? 'Admin' : 'Host'}
+                  {h.role === 'admin' ? 'Admin' : h.role === 'owner' ? 'Owner' : h.role === 'host' ? 'Host' : h.role}
                 </Badge>
                 {h.archived ? (
                   <Badge variant="secondary">Arsip</Badge>
@@ -68,19 +71,19 @@ export function HostTable({ hosts, loading = false, onEdit, onToggleActive, onDe
 
             {!h.archived && (
               <div className="flex flex-wrap items-center justify-end gap-1.5">
-                {onEdit && (
+                {onEdit && (!canEdit || canEdit(h)) && (
                   <Button type="button" variant="outline" size="sm" onClick={() => onEdit(h)}>
                     <Edit3 className="mr-1 h-3.5 w-3.5" />
                     Edit
                   </Button>
                 )}
-                {onToggleActive && (
+                {onToggleActive && (!canChangeStatus || canChangeStatus(h)) && (
                   <Button type="button" variant="outline" size="sm" onClick={() => onToggleActive(h)}>
                     {h.active ? <Pause className="mr-1 h-3.5 w-3.5 text-warning" /> : <Play className="mr-1 h-3.5 w-3.5 text-success" />}
                     {h.active ? 'Nonaktifkan' : 'Aktifkan'}
                   </Button>
                 )}
-                {onDelete && (
+                {onDelete && (!canChangeStatus || canChangeStatus(h)) && (
                   <Button type="button" variant="outline" size="sm" onClick={() => onDelete(h)}>
                     <Trash2 className="h-3.5 w-3.5 text-destructive" />
                   </Button>
@@ -115,14 +118,14 @@ export function HostTable({ hosts, loading = false, onEdit, onToggleActive, onDe
                     >
                       {h.initials}
                     </div>
-                    <Link href={'/dashboard/hosts/'+encodeURIComponent(h.id)} className="font-medium text-foreground hover:underline">{h.name}</Link>
+                    {accountMode ? <span className="font-medium text-foreground hover:underline">{h.name}</span> : <Link href={'/dashboard/hosts/'+encodeURIComponent(h.id)} className="font-medium text-foreground hover:underline">{h.name}</Link>}
                   </div>
                 </td>
                 <td className="px-6 py-3.5 font-mono text-muted-foreground">{h.username || '-'}</td>
                 <td className="px-6 py-3.5 text-muted-foreground">{h.email || '-'}</td>
                 <td className="px-6 py-3.5">
                   <Badge variant={h.role === 'admin' ? 'default' : 'secondary'}>
-                    {h.role === 'admin' ? 'Admin' : 'Host'}
+                    {h.role === 'admin' ? 'Admin' : h.role === 'owner' ? 'Owner' : h.role === 'host' ? 'Host' : h.role}
                   </Badge>
                 </td>
                 <td className="px-6 py-3.5">
@@ -137,7 +140,7 @@ export function HostTable({ hosts, loading = false, onEdit, onToggleActive, onDe
                 <td className="px-6 py-3.5 text-right">
                   {!h.archived && (
                     <div className="inline-flex items-center gap-1.5">
-                      {onEdit && (
+                      {onEdit && (!canEdit || canEdit(h)) && (
                         <Button
                           type="button"
                           variant="outline"
@@ -149,7 +152,7 @@ export function HostTable({ hosts, loading = false, onEdit, onToggleActive, onDe
                           <Edit3 className="h-4 w-4" />
                         </Button>
                       )}
-                      {onToggleActive && (
+                      {onToggleActive && (!canChangeStatus || canChangeStatus(h)) && (
                         <Button
                           type="button"
                           variant="outline"
@@ -161,7 +164,7 @@ export function HostTable({ hosts, loading = false, onEdit, onToggleActive, onDe
                           {h.active ? <Pause className="h-4 w-4 text-warning" /> : <Play className="h-4 w-4 text-success" />}
                         </Button>
                       )}
-                      {onDelete && (
+                      {onDelete && (!canChangeStatus || canChangeStatus(h)) && (
                         <Button
                           type="button"
                           variant="outline"

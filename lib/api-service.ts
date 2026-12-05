@@ -179,7 +179,7 @@ export async function createHost(data: {
   username: string;
   password: string;
   email?: string;
-  role?: 'host' | 'admin';
+  role?: 'host' | 'admin' | 'owner';
 }) {
   return fetchApi<{ host: any }>('/api/hosts', {
     method: 'POST',

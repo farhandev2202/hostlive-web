@@ -44,7 +44,7 @@ export async function PATCH(req: Request, ctx: Ctx) {
     const result=await execute("UPDATE sessions SET ended_at = ?, status = ? WHERE id = ? AND status='berjalan'", [endedAt,status,id]);
     if(!result.affectedRows)return fail('Sesi sudah diperbarui.',409);
     const latest=await loadSessionById(id);
-    return ok({ session:latest&&user.role!=='admin'?{...latest,commission:null}:latest });
+    return ok({ session:latest&&(user.role !== 'admin' && user.role !== 'owner')?{...latest,commission:null}:latest });
   }
 
   /* ---- finish (PRD 7.5 + mode input viewers saja) ---- */
@@ -55,22 +55,22 @@ export async function PATCH(req: Request, ctx: Ctx) {
     if (viewers === null) {
       return fail('Isi jumlah viewers dengan benar - bilangan bulat non-negatif.', 400);
     }
-    if(user.role!=='admin'&&['gmv','commission','closings'].some(k=>body[k]!==undefined&&body[k]!==''&&Number(body[k])!==0))return fail('GMV dan komisi hanya diperbarui admin.',403);
+    if((user.role !== 'admin' && user.role !== 'owner')&&['gmv','commission','closings'].some(k=>body[k]!==undefined&&body[k]!==''&&Number(body[k])!==0))return fail('GMV dan komisi hanya diperbarui admin.',403);
     const gmv = body.gmv !== undefined && body.gmv !== '' ? parseCount(body.gmv) : 0;
     const commission = body.commission !== undefined && body.commission !== '' ? parseCount(body.commission) : 0;
     const closings = body.closings !== undefined && body.closings !== '' ? parseCount(body.closings) : 0;
     if (gmv === null || commission === null || closings === null) {
       return fail('Isi semua angka dengan benar - bilangan bulat non-negatif.', 400);
     }
-    const result=user.role==='admin'?await execute("UPDATE sessions SET viewers = ?, gmv = ?, commission = ?, closings = ?, status = 'selesai' WHERE id = ? AND status='menunggu_hasil'",[viewers,gmv,commission,closings,id]):await execute("UPDATE sessions SET viewers=?,gmv=COALESCE(gmv,0),commission=COALESCE(commission,0),closings=COALESCE(closings,0),status='selesai' WHERE id=? AND status='menunggu_hasil'",[viewers,id]);
+    const result=(user.role === 'admin' || user.role === 'owner')?await execute("UPDATE sessions SET viewers = ?, gmv = ?, commission = ?, closings = ?, status = 'selesai' WHERE id = ? AND status='menunggu_hasil'",[viewers,gmv,commission,closings,id]):await execute("UPDATE sessions SET viewers=?,gmv=COALESCE(gmv,0),commission=COALESCE(commission,0),closings=COALESCE(closings,0),status='selesai' WHERE id=? AND status='menunggu_hasil'",[viewers,id]);
     if(!result.affectedRows)return fail('Sesi sudah diperbarui.',409);
     const latest=await loadSessionById(id);
-    return ok({ session:latest&&user.role!=='admin'?{...latest,commission:null}:latest });
+    return ok({ session:latest&&(user.role !== 'admin' && user.role !== 'owner')?{...latest,commission:null}:latest });
   }
 
   /* ---- adminUpdate (PRD 7.5b) ---- */
   if (action === 'adminUpdate') {
-    if (user.role !== 'admin') return fail('Akses ditolak.', 403);
+    if ((user.role !== 'admin' && user.role !== 'owner')) return fail('Akses ditolak.', 403);
     const v = validateAdminUpdate(session);
     if (!v.ok) return fail(v.err, v.status);
     const n = nums(body);
@@ -95,7 +95,7 @@ export async function PATCH(req: Request, ctx: Ctx) {
 
   /* ---- resolve / tutup paksa (PRD 7.6) ---- */
   if (action === 'resolve') {
-    if (user.role !== 'admin') return fail('Akses ditolak.', 403);
+    if ((user.role !== 'admin' && user.role !== 'owner')) return fail('Akses ditolak.', 403);
     const v = validateResolve(session);
     if (!v.ok) return fail(v.err, v.status);
     const s = session as Session;
@@ -116,7 +116,7 @@ export async function PATCH(req: Request, ctx: Ctx) {
       after: { status: 'selesai', verified: false },
     });
     const latest=await loadSessionById(id);
-    return ok({ session:latest&&user.role!=='admin'?{...latest,commission:null}:latest });
+    return ok({ session:latest&&(user.role !== 'admin' && user.role !== 'owner')?{...latest,commission:null}:latest });
   }
 
   return fail('Aksi tidak dikenal.', 400);

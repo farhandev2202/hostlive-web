@@ -78,7 +78,7 @@ async function main() {
       console.log('Seed: studio + host demo dibuat.');
     }
 
-    const [adminRows] = await conn.query<mysql.RowDataPacket[]>("SELECT COUNT(*) AS c FROM hosts WHERE role = 'admin'");
+    const [adminRows] = await conn.query<mysql.RowDataPacket[]>("SELECT COUNT(*) AS c FROM hosts WHERE role IN ('admin','owner')");
     if (Number(adminRows[0].c) === 0) {
       if (!ADMIN_PASSWORD) {
         console.error('ADMIN_PASSWORD wajib diisi untuk membuat admin awal. Seed admin dilewati.');

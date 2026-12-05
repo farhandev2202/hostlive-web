@@ -33,6 +33,7 @@ import {
 } from 'lucide-react';
 import { AdminShell } from '@/components/AdminShell';
 import { HostShell } from '@/components/HostShell';
+import { OwnerMonitoring } from '@/components/OwnerMonitoring';
 
 type MenuCap = { cap: string };
 type MenuLink = {
@@ -86,6 +87,10 @@ export default function MainLayout({ children }: { children: ReactNode }) {
     );
   }
 
+  // Owner has its own presentation shell, not the operational admin sidebar.
+  if (user.role === 'owner') {
+    return <OwnerMonitoring />;
+  }
   const isAdmin = user.role === 'admin';
   const inHostArea = pathname.startsWith('/host');
 
@@ -98,14 +103,17 @@ export default function MainLayout({ children }: { children: ReactNode }) {
 
   const adminMenu: MenuItem[] = [
     { cap: 'Pantau' },
+
     { id: 'dashboard', href: '/dashboard', icon: Home, text: 'Dashboard', match: (p) => p === '/dashboard' },
     { id: 'sessions', href: '/dashboard/sessions', icon: Video, text: 'Sesi Live', match: (p) => p.startsWith('/dashboard/sessions') },
     { cap: 'Kelola' },
-    { id: 'hosts', href: '/dashboard/hosts', icon: Users, text: 'Host', match: (p) => p.startsWith('/dashboard/hosts') },
+    { id: 'hosts', href: '/dashboard/hosts', icon: Users, text: 'Host Live', match: (p) => p.startsWith('/dashboard/hosts') },
     { id: 'studios', href: '/dashboard/studios', icon: Box, text: 'Studio', match: (p) => p.startsWith('/dashboard/studios') },
     { cap: 'Laporan' },
     { id: 'reports', href: '/dashboard/reports', icon: PieChart, text: 'Rekap Bulanan', match: (p) => p.startsWith('/dashboard/reports') },
-    { id: 'analytics', href: '/dashboard/analytics', icon: BarChart3, text: 'Analitik Penjualan', match: (p) => p.startsWith('/dashboard/analytics') || p === '/dashboard/tms-analytics' },
+    { id: 'analytics', href: '/dashboard/analytics', icon: BarChart3, text: 'Analitik Penjualan', match: (p) => (p === '/dashboard/analytics' || p.startsWith('/dashboard/analytics/')) || p === '/dashboard/tms-analytics' },
+    { id: 'analytics-data', href: '/dashboard/analytics-data', icon: TrendingUp, text: 'Analisis Data', match: (p) => p === '/dashboard/analytics-data' },
+    { id: 'periods', href: '/dashboard/periods', icon: TrendingUp, text: 'Perbandingan Periode', match: (p) => p.startsWith('/dashboard/periods') },
     { id: 'finance', href: '/dashboard/finance', icon: Wallet, text: 'Keuangan', match: (p) => p.startsWith('/dashboard/finance') },
     { cap: 'Data' },
     { id: 'import', href: '/dashboard/import', icon: FileSpreadsheet, text: 'Import Excel', match: (p) => p === '/dashboard/import' },
@@ -115,6 +123,7 @@ export default function MainLayout({ children }: { children: ReactNode }) {
     { id: 'reconciliation', href: '/dashboard/reconciliation', icon: Scale, text: 'Rekonsiliasi GMV', match: (p) => p.startsWith('/dashboard/reconciliation') },
     { id: 'unmatched', href: '/dashboard/unmatched', icon: Clock4, text: 'Order Luar Jam', match: (p) => p.startsWith('/dashboard/unmatched') },
     { cap: 'Sistem' },
+    { id: 'accounts', href: '/dashboard/accounts', icon: UserIcon, text: 'Manajemen Akun', match: (p) => p.startsWith('/dashboard/accounts') },
     { id: 'backup', href: '/dashboard/backup', icon: Database, text: 'Backup & Restore', match: (p) => p.startsWith('/dashboard/backup') },
     { id: 'audit', href: '/dashboard/audit', icon: FileText, text: 'Audit Log', match: (p) => p.startsWith('/dashboard/audit') },
     { id: 'security', href: '/dashboard/security', icon: ShieldCheck, text: 'Keamanan', match: (p) => p.startsWith('/dashboard/security') },

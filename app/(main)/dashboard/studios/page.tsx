@@ -56,7 +56,7 @@ export default function StudiosPage() {
       router.push('/login');
       return;
     }
-    if (user && user.role !== 'admin') {
+    if (user && (user.role !== 'admin' && user.role !== 'owner')) {
       router.push('/host');
       return;
     }

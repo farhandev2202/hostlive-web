@@ -41,7 +41,7 @@ export function OperationalDetail({ kind, id }: { kind: 'host' | 'studio'; id: s
     return () => { cancelled = true; };
   }, [key, month, retry]);
   const data = snapshot?.key === key ? snapshot.data : null;
-  const host = kind === 'host' ? data?.hosts.find(h => h.id === id) : undefined;
+  const host = kind === 'host' ? data?.hosts.find(h => h.id === id && h.role === 'host') : undefined;
   const studio = kind === 'studio' ? data?.studios.find(s => s.id === id) : undefined;
   const entity = host || studio;
   const matches = (s: Session) => kind === 'host' ? s.hostId === id : s.studioId === id;

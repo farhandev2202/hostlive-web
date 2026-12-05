@@ -18,7 +18,7 @@ export async function requireUser(): Promise<AuthResult> {
 export async function requireAdmin(): Promise<AuthResult> {
   const r = await requireUser();
   if (r.error) return r;
-  if (r.user.role !== 'admin') return { error: fail('Akses ditolak.', 403) };
+  if ((r.user.role !== 'admin' && r.user.role !== 'owner')) return { error: fail('Akses ditolak.', 403) };
   return r;
 }
 

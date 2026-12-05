@@ -13,7 +13,7 @@ import { getCurrentUser } from '@/lib/auth';
 export default async function DashboardLayout({ children }: { children: ReactNode }) {
   const user = await getCurrentUser();
   if (!user) redirect('/login');
-  if (user.role !== 'admin') redirect('/host');
+  if ((user.role !== 'admin' && user.role !== 'owner')) redirect('/host');
 
   return <>{children}</>;
 }

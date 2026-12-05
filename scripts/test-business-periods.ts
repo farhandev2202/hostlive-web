@@ -1,0 +1,34 @@
+import assert from 'node:assert/strict';
+import {periodPlan,delta,totalsFor,emptyMetrics,trendBuckets,hourlyBuckets} from '../lib/business-periods';
+const q=periodPlan('quarter','2026-12','2026-12-05');
+assert.equal(q.current.from,'2026-10-01');assert.equal(q.current.to,'2026-12-05');assert.equal(q.previous.from,'2026-07-01');assert.equal(q.previous.to,'2026-09-04');assert.equal(q.current.partial,true);
+const jan=periodPlan('quarter','2026-01','2026-01-10');assert.equal(jan.previous.from,'2025-10-01');assert.equal(jan.previous.to,'2025-10-10');
+const complete=periodPlan('month','2026-03','2026-12-05');assert.equal(complete.previous.to,'2026-02-28');assert.equal(complete.current.to,'2026-03-31');
+const leap=periodPlan('month','2024-02','2024-02-29');assert.equal(leap.current.to,'2024-02-29');assert.equal(leap.current.partial,false);
+const partial=periodPlan('month','2026-03','2026-03-30');assert.equal(partial.comparison.to,'2026-03-28');assert.equal(partial.previous.to,'2026-02-28');
+assert.equal(periodPlan('year','2027-01','2026-12-05').current.future,true);
+assert.equal(delta(50,0,true,true),null);assert.equal(delta(0,10,false,true),null);assert.equal(delta(15,10,true,true),50);assert.equal(delta(0,10,true,true),-100);
+const rows=[{...emptyMetrics(),date:'2026-10-01',gmv:100,orders:2,tms:1,validOrders:1},{...emptyMetrics(),date:'2026-12-06',gmv:300,orders:1,validOrders:1}];
+const total=totalsFor(rows,q.current);assert.equal(total.gmv,100);assert.equal(total.tmsRate,50);assert.equal(totalsFor([],q.current).hasData,false);
+console.log('PASS: quarter, year boundary, completed months, leap year, partial comparable days, future, zero baseline, missing data, TMS totals.');
+
+const qb=trendBuckets(rows,q.current,'quarter');
+assert.deepEqual(qb.map(x=>x.label),['2026-10','2026-11','2026-12']);
+assert.equal(qb[0].gmv,100);assert.equal(qb[1].hasData,false);assert.equal(qb[2].to,'2026-12-05');assert.equal(qb[2].hasData,false);
+assert.equal(qb.reduce((a,x)=>a+x.gmv,0),total.gmv);
+const lb=trendBuckets([],leap.current,'month');
+assert.equal(lb.length,29);assert.equal(lb[28].label,'29');assert.equal(lb.every(x=>!x.hasData),true);
+assert.equal(trendBuckets([],periodPlan('year','2027-01','2026-12-05').current,'year').length,0);
+console.log('PASS: trend calendar buckets, leap days, missing imports, partial range and total reconciliation.');
+
+const daily=periodPlan('day','2026-12','2026-12-05','2026-12-05');
+assert.equal(daily.current.from,'2026-12-05');assert.equal(daily.current.to,'2026-12-05');assert.equal(daily.previous.from,'2026-12-04');assert.equal(daily.current.partial,true);
+const first=periodPlan('day','2026-01','2026-12-05','2026-01-01');assert.equal(first.previous.from,'2025-12-31');assert.equal(first.current.partial,false);
+assert.throws(()=>periodPlan('day','2026-02','2026-12-05','2026-02-30'));
+assert.equal(periodPlan('day','2026-12','2026-12-05','2026-12-06').current.future,true);
+const hrs=hourlyBuckets([{...emptyMetrics(),hour:4,gmv:120,orders:1,validOrders:1}],daily.current,13);
+assert.equal(hrs.length,14);assert.equal(hrs[4].label,'04:00');assert.equal(hrs[4].gmv,120);assert.equal(hrs[5].hasData,false);assert.equal(hrs[13].partial,true);
+const year=periodPlan('year','2026-12','2026-12-05');const annual=trendBuckets(rows,year.current,'year');
+assert.equal(annual.length,12);assert.equal(annual[0].label,'2026-01');assert.equal(annual[11].to,'2026-12-05');assert.equal(annual.reduce((a,x)=>a+x.gmv,0),totalsFor(rows,year.current).gmv);
+assert.equal(q.from,q.previous.from);assert.equal(q.to,q.current.to);assert.equal(first.from,'2025-12-31');
+console.log('PASS: daily selection, WIB hour buckets, year/month transition, annual monthly trend, exact query bounds and invalid/future dates.');

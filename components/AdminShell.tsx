@@ -11,7 +11,7 @@ import './admin-shell.css';
 
 type Item = { cap: string } | { id: string; href: string; icon: ComponentType<{ className?: string }>; text: string; match: (path: string) => boolean };
 type QuickItem = { href: string; icon: ComponentType<{ className?: string }>; label: string; match: (path: string) => boolean };
-type Props = { children: ReactNode; menu: Item[]; quick: QuickItem[]; user: { name: string; initials: string }; logout: () => Promise<void>; clock: string };
+type Props = { children: ReactNode; menu: Item[]; quick: QuickItem[]; user: { name: string; initials: string; role: string }; logout: () => Promise<void>; clock: string };
 
 export function AdminShell({ children, menu, quick, user, logout, clock }: Props) {
   const pathname = usePathname();
@@ -83,15 +83,15 @@ export function AdminShell({ children, menu, quick, user, logout, clock }: Props
         <header className="admin-topbar">
           <div className="admin-topbar-start">
             <button ref={trigger} type="button" className="admin-topbar-button admin-menu-trigger" aria-label="Buka menu" aria-expanded={open} aria-controls="admin-sidebar" onClick={() => setOpen(true)}><Menu className="size-5" /></button>
-            <div className="admin-location"><small>RUANG KERJA ADMIN</small><strong>{current?.text || 'Dashboard'}</strong></div>
+            <div className="admin-location"><small>{user.role === 'owner' ? 'RUANG KERJA OWNER' : 'RUANG KERJA ADMIN'}</small><strong>{current?.text || 'Dashboard'}</strong></div>
             <span className="admin-clock"><Clock className="size-3.5 text-signal" />{clock}</span>
           </div>
           <div className="admin-topbar-end">
             <label className="admin-month"><span>Periode</span><input type="month" aria-label="Pilih bulan global" value={month} onChange={e => setMonth(e.target.value)} /></label>
             <button type="button" className="admin-topbar-button" aria-label="Ganti tema" title="Ganti tema" onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}>{mounted && resolvedTheme === 'dark' ? <Sun className="size-[18px]" /> : <Moon className="size-[18px]" />}</button>
             <details ref={account} className="admin-account" open={accountOpen} onToggle={e => setAccountOpen(e.currentTarget.open)}>
-              <summary aria-label="Menu akun"><span className="admin-avatar">{user.initials || 'HL'}</span><span className="admin-account-name"><strong>{user.name}</strong><small>Administrator</small></span></summary>
-              <div className="admin-account-panel"><div><strong>{user.name}</strong><small>Administrator</small></div><button type="button" onClick={logout}><LogOut className="size-4" /> Keluar</button></div>
+              <summary aria-label="Menu akun"><span className="admin-avatar">{user.initials || 'HL'}</span><span className="admin-account-name"><strong>{user.name}</strong><small>{user.role === 'owner' ? 'Owner' : 'Administrator'}</small></span></summary>
+              <div className="admin-account-panel"><div><strong>{user.name}</strong><small>{user.role === 'owner' ? 'Owner' : 'Administrator'}</small></div><button type="button" onClick={logout}><LogOut className="size-4" /> Keluar</button></div>
             </details>
           </div>
         </header>

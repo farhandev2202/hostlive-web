@@ -76,7 +76,7 @@ export async function GET(req: Request) {
 
   const reqHostId = url.searchParams.get('hostId');
   const targetHostId =
-    r.user.role === 'admin' && reqHostId && isValidId(reqHostId) ? reqHostId : r.user.id;
+    (r.user.role === 'admin' || r.user.role === 'owner') && reqHostId && isValidId(reqHostId) ? reqHostId : r.user.id;
 
   try {
     await ensureTiktokOrdersTable();
@@ -193,7 +193,7 @@ export async function GET(req: Request) {
       }
     }
 
-    const isAdmin = r.user.role === 'admin';
+    const isAdmin = (r.user.role === 'admin' || r.user.role === 'owner');
     return ok({
       orders: isAdmin
         ? orders

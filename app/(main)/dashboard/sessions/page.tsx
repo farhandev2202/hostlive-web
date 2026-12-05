@@ -77,7 +77,7 @@ export default function SessionsPage() {
       router.push('/login');
       return;
     }
-    if (user && user.role !== 'admin') {
+    if (user && (user.role !== 'admin' && user.role !== 'owner')) {
       router.push('/host');
       return;
     }
@@ -88,7 +88,7 @@ export default function SessionsPage() {
   }, [fetchError]);
 
   useEffect(() => {
-    if (user?.role !== 'admin') return;
+    if ((user?.role !== 'admin' && user?.role !== 'owner')) return;
     getHosts()
       .then((res) => {
         if (res.ok) {

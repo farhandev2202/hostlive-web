@@ -1,0 +1,15 @@
+/* Owner follows the admin responsive shell without operational navigation. */
+.owner-menu-link { width:100%; text-align:left; }
+.owner-shell .owner-bottom-nav { grid-template-columns:repeat(5,minmax(0,1fr)); }
+.owner-shell .owner-page { max-width: 1160px; }
+.owner-shell .owner-topbar { min-height:64px; }
+.owner-shell .owner-page section { max-width:none; }
+@media (max-width:639px) {
+ .owner-shell { --admin-header:64px; }
+ .owner-shell .owner-topbar { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+ .owner-shell .owner-topbar .admin-topbar-end { display:flex; gap:6px; }
+ .owner-shell .owner-topbar .admin-account { flex-shrink:0; }
+ .owner-shell .admin-location small { font-size:8px; letter-spacing:.06em; }
+ .owner-shell .owner-topbar-end > button { margin:0; }
+ .owner-shell .admin-content { padding-inline:12px; }
+}

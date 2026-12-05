@@ -1,0 +1,16 @@
+﻿import assert from 'node:assert/strict';
+import {analysisPlan,assembleAnalysis,analysisSummary} from '../lib/data-analysis';
+import {emptyMetrics} from '../lib/business-periods';
+const today='2026-12-05';
+const daily=analysisPlan('daily','2026-12',2026,2022,2026,today);
+assert.equal(daily.buckets.length,31);assert.equal(daily.to,today);assert.equal(daily.buckets[4].partial,true);assert.equal(daily.buckets[5].future,true);
+assert.equal(analysisPlan('daily','2024-02',2024,2020,2024,today).buckets.length,29);
+const monthly=analysisPlan('monthly','2026-12',2026,2022,2026,today);assert.equal(monthly.buckets.length,12);assert.equal(monthly.buckets[11].to,today);assert.equal(monthly.buckets[11].partial,true);
+const yearly=analysisPlan('yearly','2026-12',2026,2022,2026,today);assert.equal(yearly.buckets.length,5);assert.equal(yearly.buckets[0].key,'2022');assert.equal(yearly.buckets[4].key,'2026');
+assert.throws(()=>analysisPlan('yearly','2026-12',2026,2000,2026,today));assert.throws(()=>analysisPlan('daily','2027-01',2026,2022,2026,today));
+const m=(key:string,gmv:number,commission:number,orders:number,tms:number)=>({...emptyMetrics(),key,gmv,commission,orders,tms,validOrders:orders-tms});
+const rows=assembleAnalysis(daily.buckets,[m('2026-12-03',100,20,10,2),m('2026-12-04',150,25,5,2),m('2026-12-05',500,70,3,0),m('2026-12-06',999,99,10,1)]);
+const s=analysisSummary(rows);assert.equal(s.total.gmv,750);assert.equal(s.total.commission,115);assert.equal(s.total.orders,18);assert.equal(s.tmsRate,4/18*100);assert.equal(s.gmvGrowth,50);assert.equal(s.commissionGrowth,25);assert.equal(s.tmsChange,20);assert.equal(s.bestGmv?.key,'2026-12-04');assert.equal(rows[5].hasData,false);assert.equal(rows[0].hasData,false);
+assert.equal(analysisSummary(assembleAnalysis(daily.buckets,[m('2026-12-04',150,25,5,2)])).gmvGrowth,null);
+assert.equal(analysisSummary(assembleAnalysis(daily.buckets,[])).hasData,false);
+console.log('PASS: daily dates, 12 monthly buckets, multi-year, leap year, future and missing data, total reconciliation, weighted TMS rate and adjacent completed-period growth.');

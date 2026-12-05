@@ -12,7 +12,7 @@ CREATE TABLE IF NOT EXISTS hosts (
   email VARCHAR(160) NULL,
   name VARCHAR(60) NOT NULL,
   initials VARCHAR(4) NOT NULL,
-  role ENUM('host','admin') NOT NULL DEFAULT 'host',
+  role ENUM('host','admin','owner') NOT NULL DEFAULT 'host',
   active TINYINT(1) NOT NULL DEFAULT 1,
   archived TINYINT(1) NOT NULL DEFAULT 0,
   totp_secret VARCHAR(64) NULL, -- secret TOTP (base32), NULL bila 2FA nonaktif

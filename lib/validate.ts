@@ -4,11 +4,11 @@ export const ID_RE = /^[a-zA-Z0-9_-]{1,128}$/;
 export const USERNAME_RE = /^[a-zA-Z0-9_.-]{3,32}$/;
 export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-export type HostRole = 'host' | 'admin';
+export type HostRole = 'host' | 'admin' | 'owner';
 
 /** Role akun: host atau admin. */
 export function parseRole(v: unknown): HostRole | null {
-  return v === 'host' || v === 'admin' ? v : null;
+  return v === 'host' || v === 'admin' || v === 'owner' ? v : null;
 }
 
 export const isValidId = (s: unknown): s is string => typeof s === 'string' && ID_RE.test(s);

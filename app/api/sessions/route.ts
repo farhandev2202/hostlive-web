@@ -39,19 +39,19 @@ export async function GET(req: Request) {
       `SELECT * FROM sessions WHERE status IN ${statuses} ORDER BY started_at DESC`,
     );
     const mapped = rows.map(mapSession);
-  const sessions = user.role === 'admin' ? mapped : mapped.map((s) => s.hostId===user.id?{...s,commission:null}:{...s,gmv:null,commission:null,closings:null,viewers:null,note:null});
+  const sessions = (user.role === 'admin' || user.role === 'owner') ? mapped : mapped.map((s) => s.hostId===user.id?{...s,commission:null}:{...s,gmv:null,commission:null,closings:null,viewers:null,note:null});
   return ok({ sessions });
   }
 
   if (scope === 'all') {
-    if (user.role !== 'admin') return fail('Akses ditolak.', 403);
+    if ((user.role !== 'admin' && user.role !== 'owner')) return fail('Akses ditolak.', 403);
     const month = url.searchParams.get('month');
     if (month && !isValidMonth(month)) return fail('Bulan tidak valid.', 400);
     const rows = month
       ? await query<RowDataPacket>('SELECT * FROM sessions WHERE date LIKE ? ORDER BY started_at DESC', [`${month}%`])
       : await query<RowDataPacket>('SELECT * FROM sessions ORDER BY started_at DESC LIMIT 500');
     const mapped = rows.map(mapSession);
-  const sessions = user.role === 'admin' ? mapped : mapped.map((s) => ({ ...s, commission: null }));
+  const sessions = (user.role === 'admin' || user.role === 'owner') ? mapped : mapped.map((s) => ({ ...s, commission: null }));
   return ok({ sessions });
   }
 
@@ -65,7 +65,7 @@ export async function GET(req: Request) {
     [user.id,month?month+'%':since]);
 
   const mapped = rows.map(mapSession);
-  const sessions = user.role === 'admin' ? mapped : mapped.map((s) => ({ ...s, commission: null }));
+  const sessions = (user.role === 'admin' || user.role === 'owner') ? mapped : mapped.map((s) => ({ ...s, commission: null }));
   return ok({ sessions });
 }
 

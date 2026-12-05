@@ -102,7 +102,7 @@ export default function ImportExcelPage() {
       router.push('/login');
       return;
     }
-    if (user && user.role !== 'admin') {
+    if (user && (user.role !== 'admin' && user.role !== 'owner')) {
       router.push('/host');
       return;
     }
@@ -119,7 +119,7 @@ export default function ImportExcelPage() {
         }
       }
     };
-    if (user?.role === 'admin') loadStudios();
+    if ((user?.role === 'admin' || user?.role === 'owner')) loadStudios();
   }, [user, studioId]);
 
   const handlePreview = async (e: React.FormEvent) => {
