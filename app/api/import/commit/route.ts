@@ -70,6 +70,7 @@ export async function POST(req: Request) {
           studioId: string;
           sessionId: string | null;
           orderDate: string;
+          orderAt:number;
           paymentStatus: string;
           gmv: number;
           commission: number;
@@ -81,7 +82,7 @@ export async function POST(req: Request) {
           const slice = orderIds.slice(i, i + chunkSize);
           const ph = slice.map(() => '?').join(',');
           const [exRows] = await conn.query<RowDataPacket[]>(
-            `SELECT order_id, studio_id, session_id, order_date, payment_status, gmv, commission
+            `SELECT order_id, studio_id, session_id, order_date, order_at, payment_status, gmv, commission
              FROM tiktok_orders
              WHERE order_id IN (${ph}) FOR UPDATE`,
             slice,
@@ -91,6 +92,7 @@ export async function POST(req: Request) {
               studioId: String(row.studio_id),
               sessionId: row.session_id ? String(row.session_id) : null,
               orderDate: String(row.order_date),
+              orderAt:Number(row.order_at),
               paymentStatus: String(row.payment_status),
               gmv: Number(row.gmv || 0),
               commission: Number(row.commission || 0),
@@ -99,7 +101,7 @@ export async function POST(req: Request) {
         }
       }
 
-      for(const o of analysis.orders){const prev=existingMap.get(o.orderId);if(prev&&prev.orderDate!==o.orderDate)throw Error("Tanggal order "+o.orderId+" berubah. Perlu review admin.");if(prev&&prev.studioId!==studioId)throw Error("Konflik studio untuk order "+o.orderId+". Import dihentikan; periksa sumber Excel.");if(prev?.sessionId&&prev.sessionId!==o.sessionId)throw Error("Mapping order "+o.orderId+" berbeda dari riwayat. Perlu review admin sebelum import ulang.");}
+      for(const o of analysis.orders){const prev=existingMap.get(o.orderId);if(prev&&(prev.orderDate!==o.orderDate||prev.orderAt!==o.orderAt))throw Error("Waktu order "+o.orderId+" berubah. Perlu review admin.");if(prev&&prev.studioId!==studioId)throw Error("Konflik studio untuk order "+o.orderId+". Import dihentikan; periksa sumber Excel.");if(prev?.sessionId&&prev.sessionId!==o.sessionId)throw Error("Mapping order "+o.orderId+" berbeda dari riwayat. Perlu review admin sebelum import ulang.");}
       await upsertFinanceOrders(conn,analysis.financeOrders,now);
       // Map session_id -> host_id untuk catatan adjustment per host
       const sessionHostMap = new Map<string, string>();
@@ -266,6 +268,7 @@ export async function POST(req: Request) {
       after: {
         fileName: file.name,
         stats: analysis.stats,
+        historyExamples:analysis.historyExamples,
         updatedSessions,
         skippedVerifiedCount,
         skippedLiveCount,

@@ -65,7 +65,9 @@ interface PreviewResponse {
     invalidLiveRows: number;
     matchedOrders: number;
     unmatchedOrders: number;
+    preservedHistory:number;
   };
+  historyExamples:{orderId:string;orderDate:string;previousHost:string;previousSessionId:string;suggestedHost:string|null;suggestedSessionId:string|null}[];
   activeRunningInStudio: number;
   sessions: PreviewSession[];
   unmatchedBuckets: UnmatchedBucket[];
@@ -361,7 +363,8 @@ export default function ImportExcelPage() {
                     : '0.0'
                 }%)`,
               },
-              { label: 'Cocok Realtime', val: `${preview.stats.matchedOrders}` },
+              { label: 'Cocok Realtime', val: `${preview.stats.matchedOrders-preview.stats.preservedHistory}` },
+              { label: 'Riwayat dipertahankan', val: String(preview.stats.preservedHistory) },
               { label: 'Perlu Review', val: `${preview.stats.unmatchedOrders}` },
             ].map((item) => (
               <Card key={item.label}>
@@ -373,19 +376,20 @@ export default function ImportExcelPage() {
             ))}
           </div>
 
+          {preview.stats.preservedHistory>0&&<Card><CardHeader><CardTitle className="text-base">Riwayat mapping dipertahankan ({preview.stats.preservedHistory} order)</CardTitle><CardDescription>Import ulang memperbarui nilai dan status order pada sesi yang sudah tercatat. Perbedaan dengan mapping realtime tidak memindahkan order otomatis. Periksa atribusi aktual di Transaksi TikTok.</CardDescription></CardHeader><CardContent className="space-y-2"><div className="max-h-72 overflow-auto"><table className="w-full text-left text-xs"><thead><tr><th className="p-2">Order</th><th className="p-2">Sesi lama</th><th className="p-2">Kandidat realtime</th></tr></thead><tbody>{preview.historyExamples.map(x=><tr key={x.orderId} className="border-t"><td className="p-2 font-mono">{x.orderId}<br/>{x.orderDate}</td><td className="p-2">{x.previousHost}<br/><span className="text-muted-foreground">{x.previousSessionId}</span></td><td className="p-2">{x.suggestedHost??"Tidak cocok"}<br/><span className="text-muted-foreground">{x.suggestedSessionId??""}</span></td></tr>)}</tbody></table></div>{preview.stats.preservedHistory>preview.historyExamples.length&&<p className="text-xs text-muted-foreground">Menampilkan 30 contoh pertama.</p>}</CardContent></Card>}
           {/* Matched Sessions Preview */}
           <Card>
             <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <CardTitle>Preview Mapping per Sesi ({preview.studio.name})</CardTitle>
                 <CardDescription>
-                  Sesi utama yang cocok dengan waktu pesanan pada file Excel.
+                  Sesi utama yang cocok realtime atau dipertahankan dari riwayat import.
                 </CardDescription>
               </div>
               <Button
                 type="button"
                 onClick={handleCommit}
-                disabled={committing || preview.stats.financeRows === 0}
+                disabled={committing || preview.stats.financeRows === 0 || preview.sessions.some(s=>s.skippedVerified)}
               >
                 {committing ? (
                   <>
@@ -440,7 +444,7 @@ export default function ImportExcelPage() {
                           <td className="px-6 py-3.5 text-right font-mono text-muted-foreground">{s.closings}</td>
                           <td className="px-6 py-3.5">
                             {s.skippedVerified ? (
-                              <Badge variant="secondary">Dilewati (Verified)</Badge>
+                              <Badge variant="secondary">Terkunci (Verified)</Badge>
                             ) : (
                               <Badge variant="success">Siap Diperbarui</Badge>
                             )}

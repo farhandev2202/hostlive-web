@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {matchActual,type MappingWindow} from '../lib/order-mapping';
+import {matchActual,resolveReimport,type MappingWindow} from '../lib/order-mapping';
 import {buildStudioPlan,defaultStudioConfig,type StudioRules} from '../lib/studio-config';
 import {campaignSlots,parseCampaignHour,HOUR} from '../lib/campaign';
 const at=(s:string)=>Date.parse(s+':00+07:00');
@@ -30,3 +30,19 @@ assert.ok(['2026-12-11','2026-12-12'].every(d=>plan(d).every(x=>x.end-x.start===
 assert.equal(buildStudioPlan({...s,campaigns:[]},'2026-12-12').length,16);
 assert.deepEqual(campaignSlots([c],'2026-12-13'),[]);
 console.log('PASS: realtime boundaries, overtime, gap, ambiguous, running, Middle 9h, midnight, campaign 40 slots, one-hour slots, unaffected studio, normal recovery.');
+
+const legacyA={...a,studioId:'elektro'},legacyB={...b,studioId:'elektro'};
+const windows=[legacyA,legacyB];
+const oldOrder={...order('2026-12-11T08:05'),orderId:'legacy'};
+const prior={studioId:'elektro',sessionId:'a',orderDate:oldOrder.orderDate,orderAt:oldOrder.orderAt};
+const preserved=resolveReimport(oldOrder,'elektro',windows,prior);
+assert.equal(preserved.session?.id,'a');assert.equal(preserved.preserved,true);assert.equal(preserved.suggested,null);
+const shifted={...order('2026-12-11T09:08'),orderId:'legacy-shifted'};
+const changed=resolveReimport(shifted,'elektro',windows,{...prior,orderAt:shifted.orderAt});
+assert.equal(changed.session?.id,'a');assert.equal(changed.suggested?.id,'b');assert.equal(changed.preserved,true);
+assert.equal(resolveReimport(oldOrder,'elektro',windows).session,null);
+assert.equal(resolveReimport(shifted,'elektro',windows,{...prior,sessionId:null,orderAt:shifted.orderAt}).session?.id,'b');
+assert.throws(()=>resolveReimport(oldOrder,'elektro',windows,{...prior,studioId:'other'}),/Konflik studio/);
+assert.throws(()=>resolveReimport(oldOrder,'elektro',windows,{...prior,orderAt:prior.orderAt+1000}),/Waktu order/);
+assert.throws(()=>resolveReimport(oldOrder,'elektro',windows,{...prior,sessionId:'missing'}),/tidak valid/);
+console.log('PASS: legacy slot mapping preserved, changed actual candidate preserved, new orders strict realtime, unmatched retry, cross-studio/time/dangling protections.');

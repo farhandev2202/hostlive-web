@@ -1,5 +1,5 @@
 import ExcelJS from 'exceljs';
-import {matchActual} from './order-mapping';
+import {resolveReimport,type HistoricalOrder} from './order-mapping';
 import { financeKey,financeStatus,type FinanceOrder } from './finance-import';
 import JSZip from 'jszip';
 import type { RowDataPacket } from 'mysql2/promise';
@@ -83,7 +83,9 @@ export interface ImportParseResult {
     invalidLiveRows: number;
     matchedOrders: number;
     unmatchedOrders: number;
+    preservedHistory: number;
   };
+  historyExamples:{orderId:string;orderDate:string;previousHost:string;previousSessionId:string;suggestedHost:string|null;suggestedSessionId:string|null}[];
   financeOrders: FinanceOrder[];
   activeRunningInStudio: number;
   sessions: SessionImportPreview[];
@@ -471,9 +473,13 @@ export async function analyzeImportForStudio(
   allowOverwriteVerified = false,
 ): Promise<ImportParseResult> {
   const parsed = await parseTiktokExcelBuffer(buffer,studioId==="finance-only");
-  if(studioId==="finance-only")return {stats:{totalRows:parsed.totalRows,financeRows:parsed.financeOrders.length,videoRows:parsed.financeOrders.filter(o=>o.source==="video").length,otherRows:parsed.financeOrders.filter(o=>o.source!=="video"&&o.source!=="live").length,liveRows:parsed.liveOrders.length,nonLiveRows:parsed.nonLiveRows,validLiveRows:parsed.liveOrders.filter(o=>o.isValid).length,invalidLiveRows:parsed.liveOrders.filter(o=>!o.isValid).length,matchedOrders:0,unmatchedOrders:0},financeOrders:parsed.financeOrders,activeRunningInStudio:0,sessions:[],unmatchedBuckets:[],orders:[]};
+  if(studioId==="finance-only")return {stats:{totalRows:parsed.totalRows,financeRows:parsed.financeOrders.length,videoRows:parsed.financeOrders.filter(o=>o.source==="video").length,otherRows:parsed.financeOrders.filter(o=>o.source!=="video"&&o.source!=="live").length,liveRows:parsed.liveOrders.length,nonLiveRows:parsed.nonLiveRows,validLiveRows:parsed.liveOrders.filter(o=>o.isValid).length,invalidLiveRows:parsed.liveOrders.filter(o=>!o.isValid).length,matchedOrders:0,unmatchedOrders:0,preservedHistory:0},historyExamples:[],financeOrders:parsed.financeOrders,activeRunningInStudio:0,sessions:[],unmatchedBuckets:[],orders:[]};
   const dates = [...new Set(parsed.liveOrders.map((o) => o.orderDate))];
   const times=parsed.liveOrders.map(o=>o.orderAt);
+  await ensureTiktokOrdersTable();
+  const previous=new Map<string,HistoricalOrder>();
+  for(let i=0;i<parsed.liveOrders.length;i+=500){const ids=parsed.liveOrders.slice(i,i+500).map(o=>o.orderId);const rows=await query<RowDataPacket>('SELECT order_id,studio_id,session_id,order_date,order_at FROM tiktok_orders WHERE order_id IN ('+ids.map(()=>'?').join(',')+')',ids);for(const r of rows)previous.set(String(r.order_id),{studioId:String(r.studio_id),sessionId:r.session_id?String(r.session_id):null,orderDate:String(r.order_date),orderAt:Number(r.order_at)});}
+  const historicalIds=[...new Set([...previous.values()].filter(r=>r.studioId===studioId&&r.sessionId).map(r=>r.sessionId!))];
 
   const runningRows = await query<RowDataPacket>(
     "SELECT COUNT(*) AS cnt FROM sessions WHERE studio_id = ? AND status = 'berjalan'",
@@ -488,9 +494,9 @@ export async function analyzeImportForStudio(
       `SELECT id, host_id, host_name, studio_id, studio_name, date, slot_start, slot_end,
               started_at, ended_at, status, verified, viewers, gmv, commission, closings
        FROM sessions
-       WHERE studio_id = ? AND cover_of IS NULL AND (date IN (${placeholders}) OR (started_at <= ? AND (ended_at > ? OR status='berjalan')))
+       WHERE studio_id = ? AND cover_of IS NULL AND (date IN (${placeholders}) OR (started_at <= ? AND (ended_at > ? OR status='berjalan')) ${historicalIds.length?'OR id IN ('+historicalIds.map(()=>'?').join(',')+')':''})
        ORDER BY date ASC, slot_start ASC`,
-      [studioId, ...dates,Math.max(...times),Math.min(...times)],
+      [studioId, ...dates,Math.max(...times),Math.min(...times),...historicalIds],
     );
     candidates = rows.map((r) => ({
       id: String(r.id),
@@ -519,14 +525,16 @@ export async function analyzeImportForStudio(
   let validLiveRows = 0;
   let invalidLiveRows = 0;
   let matchedCount = 0;
-  let unmatchedCount = 0;
+  let unmatchedCount = 0,preservedHistory=0;
+  const historyExamples:ImportParseResult['historyExamples']=[];
 
   for (const order of parsed.liveOrders) {
     if (order.isValid) validLiveRows++;
     else invalidLiveRows++;
 
     // 1. Cocokkan berdasar rentang waktu nyata sesi (started_at <= orderAt <= ended_at)
-    const {session:matched}=matchActual(order,candidates);
+    const {session:matched,preserved,suggested}=resolveReimport(order,studioId,candidates,previous.get(order.orderId));
+    if(preserved&&matched){preservedHistory++;if(historyExamples.length<30)historyExamples.push({orderId:order.orderId,orderDate:order.orderDate,previousHost:matched.hostName,previousSessionId:matched.id,suggestedHost:suggested?.hostName??null,suggestedSessionId:suggested?.id??null});}
 
     if (matched) {
       matchedCount++;
@@ -594,7 +602,9 @@ export async function analyzeImportForStudio(
       invalidLiveRows,
       matchedOrders: matchedCount,
       unmatchedOrders: unmatchedCount,
+      preservedHistory,
     },
+    historyExamples,
     financeOrders:parsed.financeOrders,
     activeRunningInStudio,
     sessions: [...bySession.values()].sort((a, b) =>
