@@ -2,15 +2,7 @@
 
 import { useMemo } from 'react';
 import { BarChart2 } from 'lucide-react';
-import {
-  ResponsiveContainer,
-  AreaChart,
-  Area,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-} from 'recharts';
+import {TrendChart} from '@/components/StableCharts';
 import type { Session } from '../types';
 
 interface GmvChartProps {
@@ -48,49 +40,6 @@ export function GmvChart({ sessions }: GmvChartProps) {
   }
 
   return (
-    <div className="h-64 w-full">
-      <ResponsiveContainer width="100%" height="100%">
-        <AreaChart data={data} margin={{ top: 10, right: 16, left: 0, bottom: 0 }}>
-          <defs>
-            <linearGradient id="gmvGradient" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="5%" stopColor="var(--chart-1)" stopOpacity={0.35} />
-              <stop offset="95%" stopColor="var(--chart-1)" stopOpacity={0.02} />
-            </linearGradient>
-          </defs>
-          <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
-          <XAxis
-            dataKey="date"
-            tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }}
-            tickLine={false}
-            axisLine={false}
-          />
-          <YAxis
-            tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }}
-            tickLine={false}
-            axisLine={false}
-            tickFormatter={(v) => `Rp ${Number(v).toLocaleString('id-ID')}`}
-            width={90}
-          />
-          <Tooltip
-            contentStyle={{
-              backgroundColor: 'var(--card)',
-              borderColor: 'var(--border)',
-              borderRadius: '0.5rem',
-              fontSize: '0.8125rem',
-              color: 'var(--foreground)',
-            }}
-            formatter={(value: unknown) => [`Rp ${Number(value ?? 0).toLocaleString('id-ID')}`, 'GMV']}
-          />
-          <Area
-            type="monotone"
-            dataKey="gmv"
-            stroke="var(--chart-1)"
-            strokeWidth={2}
-            fillOpacity={1}
-            fill="url(#gmvGradient)"
-          />
-        </AreaChart>
-      </ResponsiveContainer>
-    </div>
+    <TrendChart points={data.map(d=>({label:d.date.slice(5),detail:d.date,value:d.gmv}))} format={v=>"Rp "+v.toLocaleString("id-ID")}/>
   );
 }

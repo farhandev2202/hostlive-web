@@ -17,15 +17,7 @@ import {
   Store,
   Users,
 } from 'lucide-react';
-import {
-  Area,
-  AreaChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
+import {TrendChart} from '@/components/StableCharts';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { useMonth } from '@/components/providers/MonthProvider';
 import { fetchApi, getStudios } from '@/lib/api-service';
@@ -479,30 +471,13 @@ export default function AnalyticsPage() {
               </select>
             </CardHeader>
             <CardContent>
-              <div className="h-[260px]">
+              <div className="min-h-[200px]">
                 {trendLoading ? (
                   <div className="flex h-full items-center justify-center text-sm text-muted-foreground">Memuat tren…</div>
                 ) : trend.length === 0 ? (
                   <div className="flex h-full items-center justify-center text-sm text-muted-foreground">Belum ada data tren.</div>
                 ) : (
-                  <ResponsiveContainer width="100%" height="100%">
-                    <AreaChart data={trend} margin={{ left: 0, right: 12, top: 4, bottom: 4 }}>
-                      <defs>
-                        <linearGradient id="hostTrend" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="0%" stopColor="var(--chart-1)" stopOpacity={0.35} />
-                          <stop offset="100%" stopColor="var(--chart-1)" stopOpacity={0} />
-                        </linearGradient>
-                      </defs>
-                      <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
-                      <XAxis dataKey="date" tick={{ fontSize: 11 }} tickFormatter={(v: string) => v.slice(8)} />
-                      <YAxis tickFormatter={compact} tick={{ fontSize: 11 }} width={52} />
-                      <Tooltip
-                        formatter={(value: any, name: any) => (name === 'gmv' ? rupiah(Number(value)) : value)}
-                        labelFormatter={(label: any) => `Tanggal ${label}`}
-                      />
-                      <Area type="monotone" dataKey="gmv" name="GMV" stroke="var(--chart-1)" strokeWidth={2} fill="url(#hostTrend)" />
-                    </AreaChart>
-                  </ResponsiveContainer>
+                  <TrendChart points={trend.map(d=>({label:d.date.slice(8),detail:d.date,value:d.gmv}))} format={rupiah}/>
                 )}
               </div>
             </CardContent>

@@ -207,3 +207,11 @@
   .admin-page .bi-breakdown-row > div:first-child { grid-column:1/-1; }
   .admin-page .bi-mobile-label { display:block; color:var(--muted-foreground); font-size:11px; margin-bottom:3px; }
 }
+
+/* Report table: readable names and consistent numeric columns. */
+.admin-page .report-table-scroll { position:relative; }
+.admin-page .report-table { width:max-content; min-width:100%; }
+.admin-page .report-table th,.admin-page .report-table td { padding-inline:12px; white-space:nowrap; overflow-wrap:normal; font-variant-numeric:tabular-nums; }
+.admin-page .report-table .report-host-cell { min-width:130px; max-width:240px; position:sticky; left:0; z-index:1; background:var(--card); box-shadow:1px 0 0 var(--border); white-space:normal; overflow-wrap:break-word; }
+.admin-page .report-table thead .report-host-cell { background:var(--muted); }
+@media print { .admin-page .report-table .report-host-cell { position:static; box-shadow:none; } }

@@ -484,7 +484,7 @@ export default function ReportsPage() {
           </CardHeader>
           <CardContent className="space-y-2">
             {[...reportData].sort((a, b) => b.gmv - a.gmv).slice(0, 5).map((h, idx) => (
-              <div key={h.hostId} className="flex items-center justify-between rounded-lg border border-border px-3 py-2 text-sm">
+              <div key={h.hostId} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border px-3 py-2 text-sm">
                 <span className="font-medium text-foreground">{idx + 1}. {h.hostName}</span>
                 <span className="font-mono text-xs text-success">Rp {h.gmv.toLocaleString('id-ID')}</span>
               </div>
@@ -500,7 +500,7 @@ export default function ReportsPage() {
           </CardHeader>
           <CardContent className="space-y-2">
             {[...reportData].sort((a, b) => b.closings - a.closings).slice(0, 5).map((h, idx) => (
-              <div key={h.hostId} className="flex items-center justify-between rounded-lg border border-border px-3 py-2 text-sm">
+              <div key={h.hostId} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border px-3 py-2 text-sm">
                 <span className="font-medium text-foreground">{idx + 1}. {h.hostName}</span>
                 <span className="font-mono text-xs text-muted-foreground">{h.closings} closing</span>
               </div>
@@ -581,7 +581,7 @@ export default function ReportsPage() {
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+      <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="flex items-center gap-2 text-base">
@@ -594,12 +594,9 @@ export default function ReportsPage() {
               <p className="text-sm text-muted-foreground">Belum ada data produk.</p>
             ) : topProducts.map((p, idx) => (
               <div key={`${p.productName}-${p.storeName}`} className="rounded-lg border border-border px-3 py-2">
-                <div className="flex items-start justify-between gap-2">
-                  <span className="line-clamp-2 text-sm font-medium text-foreground">{idx + 1}. {p.productName}</span>
-                  <span className="whitespace-nowrap font-mono text-xs text-success">Rp {p.gmv.toLocaleString('id-ID')}</span>
-                </div>
-                <div className="mt-0.5 text-[11px] text-muted-foreground">
-                  {p.storeName || '-'} · {p.orders} order · {p.hosts} host
+                <div className="min-w-0 break-words text-sm font-medium leading-relaxed text-foreground">{idx + 1}. {p.productName}</div>
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2"><span className="text-xs text-muted-foreground">
+                  {p.storeName || '-'} · {p.orders} order · {p.hosts} host</span><strong className="shrink-0 whitespace-nowrap font-mono text-xs text-success">Rp {p.gmv.toLocaleString('id-ID')}</strong>
                 </div>
               </div>
             ))}
@@ -619,10 +616,10 @@ export default function ReportsPage() {
             ) : topStores.map((st, idx) => (
               <div key={st.storeName} className="flex items-center justify-between rounded-lg border border-border px-3 py-2 text-sm">
                 <div className="min-w-0">
-                  <div className="truncate font-medium text-foreground">{idx + 1}. {st.storeName || '(tanpa toko)'}</div>
+                  <div className="break-words font-medium text-foreground">{idx + 1}. {st.storeName || '(tanpa toko)'}</div>
                   <div className="text-[11px] text-muted-foreground">{st.orders} order · {st.hosts} host</div>
                 </div>
-                <span className="whitespace-nowrap font-mono text-xs text-success">Rp {st.gmv.toLocaleString('id-ID')}</span>
+                <span className="shrink-0 whitespace-nowrap font-mono text-xs text-success">Rp {st.gmv.toLocaleString('id-ID')}</span>
               </div>
             ))}
           </CardContent>

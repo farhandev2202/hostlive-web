@@ -46,7 +46,7 @@ export function ReportsTable({ reportData, targets, loading = false }: ReportsTa
   return (
     <>
       {/* Mobile & Tablet Card Grid (< lg) */}
-      <div className="grid grid-cols-1 divide-y divide-border sm:grid-cols-2 sm:gap-3 sm:divide-y-0 sm:p-4 lg:hidden">
+      <div className="grid grid-cols-1 divide-y divide-border sm:grid-cols-2 sm:gap-3 sm:divide-y-0 sm:p-4 xl:hidden">
         {reportData.map((r) => {
           const target = getTargetForHost(r.hostId);
           const gmvProgress = target ? progress(r.gmv, target.targetGmv) : 0;
@@ -93,11 +93,11 @@ export function ReportsTable({ reportData, targets, loading = false }: ReportsTa
       </div>
 
       {/* Desktop Table (lg+) */}
-      <div className="hidden overflow-x-auto lg:block">
-        <table className="w-full text-left text-sm">
+      <div className="hidden overflow-x-auto xl:block report-table-scroll">
+        <table className="report-table w-full text-left text-sm">
           <thead className="border-y border-border bg-muted/50 text-xs font-semibold uppercase text-muted-foreground">
             <tr>
-              <th className="px-6 py-3">Host</th>
+              <th className="report-host-cell px-6 py-3">Host</th>
               <th className="px-6 py-3">Status</th>
               <th className="px-6 py-3 text-right">Sesi</th>
               <th className="px-6 py-3 text-right">Backup</th>
@@ -107,7 +107,7 @@ export function ReportsTable({ reportData, targets, loading = false }: ReportsTa
               <th className="px-6 py-3 text-right">Komisi</th>
               <th className="px-6 py-3 text-right">Closing</th>
               <th className="px-6 py-3 text-right">GMV/Jam</th>
-              <th className="px-6 py-3 text-right">Closing Rate</th>
+              <th className="px-6 py-3 text-right">Closing/Sesi</th>
               <th className="px-6 py-3 text-right">AOV</th>
               <th className="px-6 py-3 text-right">Verified</th>
               <th className="px-6 py-3">Target GMV</th>
@@ -118,12 +118,12 @@ export function ReportsTable({ reportData, targets, loading = false }: ReportsTa
               const target = getTargetForHost(r.hostId);
               const gmvProgress = target ? progress(r.gmv, target.targetGmv) : 0;
               const gmvPerHour = r.minutes > 0 ? r.gmv / (r.minutes / 60) : 0;
-              const closingRate = r.sessions > 0 ? (r.closings / r.sessions) * 100 : 0;
+              const closingPerSession = r.sessions > 0 ? r.closings / r.sessions : 0;
               const aov = r.closings > 0 ? r.gmv / r.closings : 0;
               const verifiedPct = r.sessions > 0 ? (r.verified / r.sessions) * 100 : 0;
               return (
                 <tr key={r.hostId} className="transition-colors hover:bg-muted/30">
-                  <td className="px-6 py-3.5 font-medium text-foreground">{r.hostName}</td>
+                  <td className="report-host-cell whitespace-nowrap px-6 py-3.5 font-medium text-foreground">{r.hostName}</td>
                   <td className="px-6 py-3.5">
                     {r.active ? (
                       <Badge variant="success">Aktif</Badge>
@@ -147,7 +147,7 @@ export function ReportsTable({ reportData, targets, loading = false }: ReportsTa
                   </td>
                   <td className="px-6 py-3.5 text-right font-mono text-muted-foreground">{r.closings}</td>
                   <td className="whitespace-nowrap px-6 py-3.5 text-right font-mono text-muted-foreground">{formatCurrency(Math.round(gmvPerHour))}</td>
-                  <td className="whitespace-nowrap px-6 py-3.5 text-right font-mono text-muted-foreground">{closingRate.toFixed(1)}%</td>
+                  <td className="whitespace-nowrap px-6 py-3.5 text-right font-mono text-muted-foreground">{closingPerSession.toLocaleString("id-ID",{maximumFractionDigits:2,minimumFractionDigits:1})}</td>
                   <td className="whitespace-nowrap px-6 py-3.5 text-right font-mono text-muted-foreground">{formatCurrency(Math.round(aov))}</td>
                   <td className="whitespace-nowrap px-6 py-3.5 text-right font-mono text-muted-foreground">{verifiedPct.toFixed(0)}%</td>
                   <td className="min-w-44 px-6 py-3.5">

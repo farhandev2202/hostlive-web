@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useEffect,useMemo,useState } from 'react';
 import { ArrowUpRight,Radio,Clock,ShoppingCart,Video,TrendingUp,RefreshCw,CheckCircle2,AlertCircle,Target,ChevronRight } from 'lucide-react';
-import { Area,AreaChart,CartesianGrid,ResponsiveContainer,Tooltip,XAxis,YAxis } from 'recharts';
+import {TrendChart} from '@/components/StableCharts';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { useMonth } from '@/components/providers/MonthProvider';
 import { getSessions,getTargets } from '@/lib/api-service';
@@ -16,7 +16,6 @@ import { Button,buttonVariants } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 const rp=(v:number)=>'Rp '+v.toLocaleString('id-ID',{maximumFractionDigits:0});
 const num=(v:number)=>v.toLocaleString('id-ID');
-const compact=(v:number)=>new Intl.NumberFormat('id-ID',{notation:'compact',maximumFractionDigits:1}).format(v);
 type Snapshot={key:string;period:Session[];current:Session[];open:Session|null;target:HostTarget|null;today:string;updated:number};
 function Progress({label,value,target,money=false}:{label:string;value:number;target:number;money?:boolean}){
  const pct=target>0?value/target*100:0,fmt=money?rp:num;
@@ -56,7 +55,7 @@ export function HostHome(){
  {!loading&&<DailyTarget target={data.target?.targetGmv||0} achieved={stats.gmv} sessions={stats.sessions} targetSessions={data.target?.targetSessions||0} month={month}/>}
  <div className="host-home-kpi">{cards.map(c=><Card key={c.label}><CardContent className="p-3 sm:p-4"><c.icon className="mb-2 size-5 text-muted-foreground"/><p className="text-xs text-muted-foreground">{c.label}</p><strong className="mt-1 block font-mono">{loading?'—':c.value}</strong></CardContent></Card>)}</div>
  <div className="host-home-grid">
- <Card className="min-w-0"><CardHeader><CardTitle>Tren GMV harian</CardTitle><CardDescription>{periodLabel} / hari tanpa sesi bernilai nol.</CardDescription></CardHeader><CardContent>{loading||!stats.daily.length?<p className="grid h-48 place-items-center text-sm text-muted-foreground">{loading?'Memuat grafik...':'Belum ada hari berjalan.'}</p>:<div className="h-56 w-full min-w-0"><ResponsiveContainer width="100%" height="100%"><AreaChart data={stats.daily} margin={{top:8,right:8,left:0,bottom:0}}><CartesianGrid stroke="var(--border)" strokeDasharray="3 3" vertical={false}/><XAxis dataKey="date" tickFormatter={d=>String(d).slice(-2)} minTickGap={12} tick={{fontSize:11,fill:'var(--muted-foreground)'}}/><YAxis tickFormatter={compact} width={54} tick={{fontSize:11,fill:'var(--muted-foreground)'}}/><Tooltip labelFormatter={d=>fmtDate(String(d))} formatter={v=>[rp(Number(v)),'GMV']} contentStyle={{backgroundColor:'var(--card)',borderColor:'var(--border)',color:'var(--foreground)',fontSize:12}}/><Area type="monotone" dataKey="gmv" stroke="var(--chart-1)" fill="var(--chart-1)" fillOpacity={.15} strokeWidth={2} isAnimationActive={false}/></AreaChart></ResponsiveContainer></div>}</CardContent></Card>
+ <Card className="min-w-0"><CardHeader><CardTitle>Tren GMV harian</CardTitle><CardDescription>{periodLabel} / hari tanpa sesi bernilai nol.</CardDescription></CardHeader><CardContent>{loading||!stats.daily.length?<p className="grid h-48 place-items-center text-sm text-muted-foreground">{loading?'Memuat grafik...':'Belum ada hari berjalan.'}</p>:<TrendChart points={stats.daily.map(d=>({label:d.date.slice(-2),detail:fmtDate(d.date),value:d.gmv}))} format={rp}/>}</CardContent></Card>
  <Card><CardHeader><CardTitle>Performa hari ini</CardTitle><CardDescription>{fmtDate(today)} WIB</CardDescription></CardHeader><CardContent className="space-y-3">{[['GMV',rp(todayStats.gmv)],['Closing',num(todayStats.closings)],['Sesi utama selesai',num(todayStats.sessions)],['Durasi sesi utama',fmtDuration(todayStats.ms)],['Backup selesai',num(todayStats.backupSessions)+' / '+fmtDuration(todayStats.backupMs)]].map(([l,v])=><div key={l} className="flex flex-wrap justify-between gap-2 border-b border-border pb-2 text-sm"><span className="text-muted-foreground">{l}</span><strong className="font-mono">{loading?'—':v}</strong></div>)}</CardContent></Card>
  </div>
  <Card><CardHeader><CardTitle>Ringkasan sesi periode ini</CardTitle><CardDescription>Durasi sesi utama di beranda adalah durasi tercatat (bruto), sebelum pengurangan waktu backup host lain.</CardDescription></CardHeader><CardContent className="grid grid-cols-1 gap-3 sm:grid-cols-3">{[{l:'Terverifikasi',v:stats.verified,i:CheckCircle2},{l:'Belum diverifikasi',v:stats.unverified,i:AlertCircle},{l:'Backup selesai',v:stats.backupSessions,i:Radio}].map(x=><Link href="/host/performa" key={x.l} className="flex items-center gap-3 rounded-lg border border-border p-3 hover:bg-muted/40"><x.i className="size-5 shrink-0 text-muted-foreground"/><div className="min-w-0 flex-1"><p className="text-xs text-muted-foreground">{x.l}</p><strong className="font-mono text-lg">{loading?'—':x.v}</strong></div><ChevronRight className="size-4 text-muted-foreground"/></Link>)}</CardContent></Card>

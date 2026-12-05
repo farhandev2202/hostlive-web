@@ -1,4 +1,5 @@
 'use client';
+import {TrendChart} from '@/components/StableCharts';
 
 import Link from 'next/link';
 import { useEffect,useState } from 'react';
@@ -35,8 +36,7 @@ function drill(f:Filters,product:Product|null,row?:Item,mode:'all'|'tms'='all',d
  return '/dashboard/'+(mode==='tms'?'tms':'orders')+'?'+q;
 }
 function Trend({data}:{data:Data}){
- const max=Math.max(1,...data.trend.map(r=>r.gmv));
- return <Card><CardHeader><CardTitle>Tren GMV harian</CardTitle><CardDescription>GMV valid menurut tanggal order WIB</CardDescription></CardHeader><CardContent>{!data.trend.length?<p className="py-6 text-center text-sm text-muted-foreground">Belum ada transaksi pada periode ini.</p>:<div className="bi-volume-chart">{data.trend.map(r=><div className="bi-volume-day" key={r.date} title={fmtDate(r.date)+' · '+money(r.gmv)}><div className="bi-volume-track"><div className="shrink-0 rounded-t bg-chart-1" style={{height:Math.max(0,r.gmv/max*100)+'%'}}/></div><small>{r.date.slice(5)}</small></div>)}</div>}</CardContent></Card>;
+ return <Card><CardHeader><CardTitle>Tren GMV harian</CardTitle><CardDescription>GMV valid menurut tanggal order WIB</CardDescription></CardHeader><CardContent><TrendChart points={data.trend.map(r=>({label:r.date.slice(5),detail:fmtDate(r.date),value:r.gmv}))} format={money}/></CardContent></Card>;
 }
 function exportRows(rows:Item[],dim:Dimension){
  const safe=(v:unknown)=>{let s=String(v??'');if(/^[\s]*[=+@-]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';};
