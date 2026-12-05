@@ -49,7 +49,7 @@ export async function getCurrentUser(): Promise<Host | null> {
   const rows = await query<RowDataPacket>(
     `SELECT h.*, a.last_seen_at AS session_last_seen FROM auth_sessions a
      JOIN hosts h ON h.id = a.host_id
-     WHERE a.token = ? AND a.expires_at > ? AND a.last_seen_at > ? AND h.archived = 0`,
+     WHERE a.token = ? AND a.expires_at > ? AND a.last_seen_at > ? AND h.archived = 0 AND h.active = 1`,
     [tokenHash, now, now - SESSION_IDLE_MS],
   );
   if (!rows.length) return null;

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from 'next/link';
 import { Edit3, Pause, Play, Trash2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -25,7 +26,7 @@ export function HostTable({ hosts, loading = false, onEdit, onToggleActive, onDe
   if (hosts.length === 0) {
     return (
       <div className="px-6 py-8 text-center text-sm text-muted-foreground" role="status">
-        Belum ada host terdaftar.
+        Tidak ada akun yang sesuai.
       </div>
     );
   }
@@ -45,13 +46,13 @@ export function HostTable({ hosts, loading = false, onEdit, onToggleActive, onDe
                   {h.initials}
                 </div>
                 <div className="min-w-0">
-                  <div className="truncate font-semibold text-foreground">{h.name}</div>
+                  <Link href={'/dashboard/hosts/'+encodeURIComponent(h.id)} className="block break-words font-semibold hover:underline">{h.name}</Link>
                   <div className="truncate font-mono text-xs text-muted-foreground">
                     @{h.username || '-'} {h.email ? `· ${h.email}` : ''}
                   </div>
                 </div>
               </div>
-              <div className="flex shrink-0 items-center gap-1.5">
+              <div className="flex flex-wrap items-center justify-end gap-1.5">
                 <Badge variant={h.role === 'admin' ? 'default' : 'secondary'}>
                   {h.role === 'admin' ? 'Admin' : 'Host'}
                 </Badge>
@@ -66,7 +67,7 @@ export function HostTable({ hosts, loading = false, onEdit, onToggleActive, onDe
             </div>
 
             {!h.archived && (
-              <div className="flex items-center justify-end gap-1.5">
+              <div className="flex flex-wrap items-center justify-end gap-1.5">
                 {onEdit && (
                   <Button type="button" variant="outline" size="sm" onClick={() => onEdit(h)}>
                     <Edit3 className="mr-1 h-3.5 w-3.5" />
@@ -114,7 +115,7 @@ export function HostTable({ hosts, loading = false, onEdit, onToggleActive, onDe
                     >
                       {h.initials}
                     </div>
-                    <span className="font-medium text-foreground">{h.name}</span>
+                    <Link href={'/dashboard/hosts/'+encodeURIComponent(h.id)} className="font-medium text-foreground hover:underline">{h.name}</Link>
                   </div>
                 </td>
                 <td className="px-6 py-3.5 font-mono text-muted-foreground">{h.username || '-'}</td>

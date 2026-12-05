@@ -2,46 +2,22 @@ import { useState, useEffect, useCallback } from 'react';
 import { getSessions, getTargets } from '@/lib/api-service';
 import type { Session, Target } from '../types';
 
-export function usePerformance(currentMonth: string, userId: string) {
-  const [sessions, setSessions] = useState<Session[]>([]);
-  const [target, setTarget] = useState<Target | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const fetchData = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const [sessionsRes, targetsRes] = await Promise.all([
-        getSessions('own'),
-        getTargets(currentMonth),
-      ]);
-
-      if (sessionsRes.ok) {
-        const monthlySessions = (sessionsRes.sessions as Session[]).filter(
-          (s) => s.status === 'selesai' && s.date.startsWith(currentMonth),
-        );
-        setSessions(monthlySessions);
-      } else {
-        setError(sessionsRes.err);
-      }
-
-      if (targetsRes.ok) {
-        const userTarget = (targetsRes.targets as Target[]).find((t) => t.hostId === userId);
-        setTarget(userTarget || null);
-      } else {
-        setError(targetsRes.err);
-      }
-    } catch {
-      setError('Gagal memuat data performa.');
-    } finally {
-      setLoading(false);
-    }
-  }, [currentMonth, userId]);
-
-  useEffect(() => {
-    fetchData();
-  }, [fetchData]);
-
-  return { sessions, target, loading, error, refetch: fetchData };
+type Snapshot={key:string;sessions:Session[];target:Target|null};
+export function usePerformance(currentMonth:string,userId:string){
+ const key=userId+'|'+currentMonth;
+ const [snapshot,setSnapshot]=useState<Snapshot|null>(null);
+ const [failure,setFailure]=useState<{key:string;message:string}|null>(null);
+ const [retry,setRetry]=useState(0);
+ const refetch=useCallback(()=>setRetry(n=>n+1),[]);
+ useEffect(()=>{if(!userId)return;let active=true;setFailure(null);
+ (async()=>{try{
+ const [s,t]=await Promise.all([getSessions('own',currentMonth),getTargets(currentMonth)]);
+ if(!active)return;
+ if(!s.ok||!t.ok){setFailure({key,message:!s.ok?s.err:!t.ok?t.err:'Gagal memuat data.'});return;}
+ setSnapshot({key,sessions:(s.sessions as Session[]).filter(x=>x.status==='selesai'&&x.date.startsWith(currentMonth+'-')),target:(t.targets as Target[]).find(x=>x.hostId===userId)||null});
+ }catch{if(active)setFailure({key,message:'Gagal memuat data performa.'});}})();
+ return()=>{active=false};
+ },[key,currentMonth,userId,retry]);
+ const data=snapshot?.key===key?snapshot:null,error=failure?.key===key?failure.message:null;
+ return {sessions:data?.sessions||[],target:data?.target||null,loading:!data&&!error,error,refetch};
 }

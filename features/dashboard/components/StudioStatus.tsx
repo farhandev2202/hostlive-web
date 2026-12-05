@@ -1,7 +1,11 @@
-"use client";
+'use client';
 
+import {buildStudioPlan} from '@/lib/studio-config';
+import {campaignActive} from '@/lib/campaign';
 import { Badge } from '@/components/ui/badge';
+import { fmtDuration, hhmm, jakartaDate, jakartaMinutes } from '@/lib/time';
 import type { Session, Studio } from '../types';
+import { cn } from '@/lib/utils';
 
 interface StudioStatusProps {
   studios: Studio[];
@@ -10,57 +14,31 @@ interface StudioStatusProps {
 }
 
 export function StudioStatus({ studios, sessions, loading = false }: StudioStatusProps) {
-  if (loading) {
-    return (
-      <div className="text-sm text-muted-foreground" role="status">
-        Memuat…
-      </div>
-    );
-  }
-
-  const activeStudios = studios.filter((s) => s.active);
-
-  if (activeStudios.length === 0) {
-    return <div className="text-sm text-muted-foreground">Belum ada studio aktif.</div>;
-  }
-
-  const studioStatus = activeStudios.map((studio) => {
-    const session = sessions.find(
-      (s) => s.studioId === studio.id && s.status === 'berjalan',
-    );
-    const backup = session
-      ? sessions.find((s) => s.coverOf === session.id && s.status === 'berjalan')
-      : undefined;
-    return { studio, session, backup };
-  });
-
+  if (loading) return <div className="space-y-3" role="status" aria-label="Memuat status studio">{[0, 1, 2].map(i => <div key={i} className="h-16 animate-pulse rounded-lg bg-muted" />)}</div>;
+  const activeStudios = studios.filter(s => s.active);
+  if (!activeStudios.length) return <p className="py-3 text-sm text-muted-foreground">Belum ada studio aktif.</p>;
+  const now = jakartaMinutes();
+  const date = jakartaDate();
   return (
     <div className="divide-y divide-border">
-      {studioStatus.map(({ studio, session, backup }) => (
-        <div key={studio.id} className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
-          <div className="min-w-0">
+      {activeStudios.map(studio => {
+        const live = sessions.find(s => s.studioId === studio.id && s.status === 'berjalan');
+        const plan=buildStudioPlan({...studio,allowedHostIds:studio.allowedHostIds??null},date),slot=plan.find(s=>s.start<=now&&now<s.end);
+        const start=slot?.start??plan[0]?.start??studio.openHour*60,end=slot?.end??plan.at(-1)?.end??studio.closeHour*60;
+        const isOpen=!!slot;
+        const state = live ? 'LIVE' : isOpen ? 'Tersedia' : 'Tutup';
+        return <div key={studio.id} className="flex items-start justify-between gap-3 py-3 first:pt-0 last:pb-0">
+          <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
-              <span
-                className={
-                  session
-                    ? 'h-1.5 w-1.5 shrink-0 rounded-full bg-signal'
-                    : 'h-1.5 w-1.5 shrink-0 rounded-full bg-success'
-                }
-              />
-              <span className="truncate text-sm font-medium text-foreground">{studio.name}</span>
+              <span aria-hidden="true" className={cn('size-2 shrink-0 rounded-full', live ? 'bg-signal animate-live-pulse' : isOpen ? 'bg-success' : 'bg-muted-foreground')} />
+              <strong className="break-words text-sm font-medium">{studio.name}</strong>{campaignActive(studio.campaigns??[])&&<Badge variant="outline">Campaign</Badge>}
             </div>
-            <div className="mt-1 font-mono text-[10px] uppercase tracking-[0.1em] text-muted-foreground">
-              {session ? `${session.hostName} · live` : 'Siap dipakai'}
-            </div>
-            {backup && (
-              <div className="mt-0.5 text-[11px] text-muted-foreground">backup: {backup.hostName}</div>
-            )}
+            <p className="mt-1 text-xs text-muted-foreground">{live ? live.hostName + ' · ' + fmtDuration(Math.max(0, Date.now() - live.startedAt)) : hhmm(start) + ' – ' + hhmm(end) + ' WIB'}</p>
+            {live?.coverOf && <p className="mt-1 text-xs text-info">Backup untuk {live.coversHostName || 'host utama'}</p>}
           </div>
-          <Badge variant={session ? 'destructive' : 'success'}>
-            {session ? 'Sibuk' : 'Tersedia'}
-          </Badge>
-        </div>
-      ))}
+          <Badge variant={live ? 'danger' : isOpen ? 'success' : 'secondary'}>{state}</Badge>
+        </div>;
+      })}
     </div>
   );
 }

@@ -5,6 +5,7 @@ import { CalendarRange, Radio } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
+import { hhmm } from '@/lib/time';
 import type { Session } from '../types';
 
 export interface SlotBoardStudio {
@@ -12,6 +13,13 @@ export interface SlotBoardStudio {
   name: string;
   openHour: number;
   closeHour: number;
+  dates24h?: string[];
+}
+
+function filledSlots(studio:SlotBoardStudio,date:string,sessions:Session[]):number{
+ const allDay=studio.dates24h?.includes(date),open=allDay?0:studio.openHour*60,close=allDay?1440:studio.closeHour*60;
+ let filled=0;for(let m=open;m<close;m+=30)if(sessions.some(s=>s.slotStart<m+30&&s.slotEnd>m))filled++;
+ return filled;
 }
 
 interface SlotBoardProps {
@@ -84,14 +92,14 @@ export function SlotBoard({
   const monthEnd = `${month}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0')}`;
 
   const totalCapacity = studios.reduce(
-    (acc, studio) => acc + Math.max(0, studio.closeHour - studio.openHour) * dates.length,
+    (acc, studio) => acc + dates.reduce((sum,d)=>sum+(studio.dates24h?.includes(d)?48:2*Math.max(0,studio.closeHour-studio.openHour)),0),
     0,
   );
   const totalFilled = dates.reduce(
     (acc, d) =>
       acc +
       studios.reduce(
-        (sum, studio) => sum + (byStudioDate.get(`${studio.id}|${d}`)?.length || 0),
+        (sum, studio) => sum + filledSlots(studio, d, byStudioDate.get(`${studio.id}|${d}`) || []),
         0,
       ),
     0,
@@ -106,7 +114,7 @@ export function SlotBoard({
             Papan Slot Studio
           </CardTitle>
           <p className="text-xs text-muted-foreground">
-            {from} s.d. {to} · {totalFilled}/{totalCapacity} slot terisi
+            {from} s.d. {to} · {totalFilled}/{totalCapacity} blok 30 menit terisi
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -165,15 +173,16 @@ export function SlotBoard({
                 </thead>
                 <tbody>
                   {studios.map((studio) => {
-                    const slots = Math.max(0, studio.closeHour - studio.openHour);
+
                     return (
                       <tr key={studio.id}>
                         <td className="sticky left-0 z-10 whitespace-nowrap bg-card px-2 py-1.5 font-medium text-foreground">
                           {studio.name}
                         </td>
                         {dates.map((d) => {
+                          const slots = studio.dates24h?.includes(d) ? 48 : 2*Math.max(0, studio.closeHour - studio.openHour);
                           const list = byStudioDate.get(`${studio.id}|${d}`) || [];
-                          const filled = list.length;
+                          const filled = filledSlots(studio,d,list);
                           const live = list.some((s) => s.status === 'berjalan');
                           const ratio = slots > 0 ? filled / slots : 0;
                           return (
@@ -183,7 +192,7 @@ export function SlotBoard({
                                 onClick={() => onDateChange(d)}
                                 title={
                                   filled > 0
-                                    ? `${d} — ${filled}/${slots} slot\n${list.map((s) => `${s.hostName} ${Math.floor(s.slotStart / 60)}:00 (${s.status})`).join('\n')}`
+                                    ? `${d} — ${filled}/${slots} blok 30m\n${list.map((s) => `${s.hostName} ${hhmm(s.slotStart)} (${s.status})`).join('\n')}`
                                     : `${d} — kosong`
                                 }
                                 className={cn(
@@ -231,7 +240,8 @@ export function SlotBoard({
               {studios.map((studio) => {
                 const studioSessions = daySessions.filter((s) => s.studioId === studio.id);
                 const hours: number[] = [];
-                for (let h = studio.openHour; h < studio.closeHour; h++) hours.push(h * 60);
+                const allDay = studio.dates24h?.includes(date);
+                for (let h = allDay ? 0 : studio.openHour*60; h < (allDay ? 1440 : studio.closeHour*60); h+=30) hours.push(h);
                 return (
                   <div key={studio.id}>
                     <div className="mb-2 flex items-baseline justify-between gap-2">
@@ -239,24 +249,24 @@ export function SlotBoard({
                         {studio.name}
                       </span>
                       <span className="font-mono text-[10px] uppercase tracking-[0.1em] text-muted-foreground">
-                        {studioSessions.length} / {hours.length} terisi
+                        {filledSlots(studio,date,studioSessions)} / {hours.length} blok 30m terisi
                       </span>
                     </div>
-                    <div className="grid grid-cols-8 gap-1 sm:grid-cols-12 xl:grid-cols-[repeat(16,minmax(0,1fr))]">
+                    <div className="operational-slot-grid">
                       {hours.map((slotStart) => {
-                        const slotEnd = slotStart + 60;
+                        const slotEnd = slotStart + 30;
                         const match = studioSessions.find(
                           (s) => s.slotStart < slotEnd && s.slotEnd > slotStart,
                         );
-                        const label = String(slotStart / 60).padStart(2, '0');
+                        const label = hhmm(slotStart);
                         const live = match?.status === 'berjalan';
                         const timeLabel = match
                           ? `${String(Math.floor(match.slotStart / 60)).padStart(2, '0')}:${String(match.slotStart % 60).padStart(2, '0')}–${String(Math.floor(match.slotEnd / 60)).padStart(2, '0')}:${String(match.slotEnd % 60).padStart(2, '0')}`
-                          : `${label}:00`;
+                          : `${label}`;
                         return (
                           <div
                             key={slotStart}
-                            title={match ? `${timeLabel} — ${match.hostName} (${match.status})` : `${label}:00 — kosong`}
+                            title={match ? `${timeLabel} — ${match.hostName} (${match.status})` : `${label} — kosong`}
                             className={cn(
                               'flex h-8 items-center justify-center rounded-[4px] border font-mono text-[10px] tabular-nums transition-colors',
                               live

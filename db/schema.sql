@@ -31,6 +31,9 @@ CREATE TABLE IF NOT EXISTS studios (
   close_hour TINYINT NOT NULL DEFAULT 22,
   dates_24h_json JSON NULL,
   allowed_hosts_json JSON NULL,
+  config_json JSON NULL,
+  campaigns_json JSON NULL,
+  archived TINYINT(1) NOT NULL DEFAULT 0,
   active TINYINT(1) NOT NULL DEFAULT 1,
   UNIQUE KEY uniq_studios_name (name),
   CONSTRAINT chk_studios_hours CHECK (open_hour >= 0 AND open_hour <= 23 AND close_hour >= 1 AND close_hour <= 24 AND open_hour < close_hour)
@@ -171,4 +174,42 @@ CREATE TABLE IF NOT EXISTS order_adjustments (
   detected_at BIGINT NOT NULL,
   KEY idx_adj_host_order_month (host_id, order_month),
   KEY idx_adj_host_detected_month (host_id, detected_month)
+) ENGINE=InnoDB;
+
+-- Affiliate finance ledger and manual withdrawals
+CREATE TABLE IF NOT EXISTS affiliate_finance_orders (
+ line_key CHAR(64) PRIMARY KEY, order_id VARCHAR(64) NOT NULL, sku_id VARCHAR(64) NOT NULL,
+ content_id VARCHAR(100) NOT NULL, source ENUM('live','video','showcase','other') NOT NULL,
+ affiliate VARCHAR(160) NOT NULL, store_name VARCHAR(120) NOT NULL, product_name VARCHAR(255) NOT NULL,
+ payment_status VARCHAR(64) NOT NULL, finance_status ENUM('paid','pending','tms','review') NOT NULL,
+ order_date CHAR(10) NOT NULL, order_at BIGINT NOT NULL, settled_date CHAR(10) NULL, settled_at BIGINT NULL,
+ estimate BIGINT NOT NULL, actual BIGINT NULL, raw_gmv BIGINT NOT NULL, imported_at BIGINT NOT NULL,
+ KEY idx_fin_order_date(order_date), KEY idx_fin_settled(settled_date), KEY idx_fin_order(order_id)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS affiliate_withdrawals (
+ id CHAR(36) PRIMARY KEY, reference_no VARCHAR(120) NOT NULL UNIQUE, requested_date CHAR(10) NOT NULL,
+ received_date CHAR(10) NULL, amount BIGINT NOT NULL, fee BIGINT NOT NULL, destination VARCHAR(120) NOT NULL,
+ status ENUM('pending','received','failed') NOT NULL, note VARCHAR(500) NOT NULL,
+ actor_id VARCHAR(64) NOT NULL, actor_name VARCHAR(60) NOT NULL, created_at BIGINT NOT NULL, updated_at BIGINT NOT NULL,
+ KEY idx_fin_withdraw_date(requested_date), KEY idx_fin_received(received_date)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS affiliate_opening_balance (
+ id TINYINT PRIMARY KEY, start_date CHAR(10) NOT NULL, amount BIGINT NOT NULL, updated_at BIGINT NOT NULL
+) ENGINE=InnoDB;
+
+-- Host Center
+CREATE TABLE IF NOT EXISTS host_avatars (
+ host_id VARCHAR(64) PRIMARY KEY, photo MEDIUMBLOB NOT NULL, updated_at BIGINT NOT NULL,
+ CONSTRAINT fk_avatar_host FOREIGN KEY(host_id) REFERENCES hosts(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS host_schedules (
+ id CHAR(36) PRIMARY KEY, host_id VARCHAR(64) NOT NULL, studio_id VARCHAR(64) NOT NULL,
+ date CHAR(10) NOT NULL, slot_start SMALLINT NOT NULL, slot_end SMALLINT NOT NULL,
+ note VARCHAR(300) NOT NULL DEFAULT '', created_at BIGINT NOT NULL, updated_at BIGINT NOT NULL,
+ KEY idx_schedule_date(date), KEY idx_schedule_host(host_id,date), KEY idx_schedule_studio(studio_id,date),
+ CONSTRAINT fk_schedule_host FOREIGN KEY(host_id) REFERENCES hosts(id) ON DELETE CASCADE,
+ CONSTRAINT fk_schedule_studio FOREIGN KEY(studio_id) REFERENCES studios(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;

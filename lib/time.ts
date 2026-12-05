@@ -68,10 +68,10 @@ export function slotStartable(slotMin: number, nowMin: number = jakartaMinutes()
 
 /** Sesi menggantung (PRD 5): berjalan > 2 jam, menunggu_hasil > 1 jam sejak ended_at. */
 export function isHanging(
-  s: { status: string; startedAt: number; endedAt: number | null },
+  s: { status: string; startedAt: number; endedAt: number | null;date?:string;slotEnd?:number },
   now: number = Date.now(),
 ): boolean {
-  if (s.status === 'berjalan') return now - s.startedAt > 2 * SLOT_MS;
+  if (s.status === 'berjalan') {const end=s.date&&s.slotEnd!==undefined?Date.parse(s.date+'T00:00:00+07:00')+s.slotEnd*60000:NaN;return Number.isFinite(end)?now>Math.max(end+SLOT_MS,s.startedAt+2*SLOT_MS):now-s.startedAt>2*SLOT_MS;}
   if (s.status === 'menunggu_hasil') return !!s.endedAt && now - s.endedAt > SLOT_MS;
   return false;
 }

@@ -21,3 +21,9 @@ tsconfig.tsbuildinfo
 *.xlsx
 *.bak
 .snapgent/
+
+# Encrypted backups and OAuth configuration
+.hostlive-backups/
+*.sql.gz.enc
+
+.next-verify/

@@ -1,58 +1,84 @@
-import { useState, useEffect, useCallback } from 'react';
-import { getSessions, getStudios } from '@/lib/api-service';
-import { jakartaMonth } from '@/lib/time';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import {useAuth} from '@/components/providers/AuthProvider';
+import type {OrderSummary} from '@/lib/order-summary';
+import { getSessions, getStudios, fetchApi } from '@/lib/api-service';
+import { jakartaDate, jakartaMonth } from '@/lib/time';
 import type { Session, Studio } from '../types';
 
-/**
- * Sesi terbuka untuk dashboard. Sesi induk yang sedang dibackup
- * disembunyikan (PRD 7.3); yang tampil adalah sesi backup.
- */
 function visibleOpenSessions(all: Session[]): Session[] {
-  const covered = new Set(
-    all
-      .filter((s) => s.coverOf && s.status === 'berjalan')
-      .map((s) => s.coverOf as string),
-  );
-  return all.filter((s) => !(s.coverOf === null && covered.has(s.id)));
+  const covered = new Set(all.filter(s => s.coverOf && s.status === 'berjalan').map(s => s.coverOf));
+  return all.filter(s => !(!s.coverOf && covered.has(s.id)));
 }
 
-export function useDashboard() {
-  const [sessions, setSessions] = useState<Session[]>([]);
-  const [monthSessions, setMonthSessions] = useState<Session[]>([]);
-  const [studios, setStudios] = useState<Studio[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [lastUpdated, setLastUpdated] = useState<number | null>(null);
+type Snapshot = {
+  month: string; today: string; sessions: Session[]; monthSessions: Session[];
+  todaySessions: Session[]; studios: Studio[]; unmatchedOrders: number | null;
+  sales:OrderSummary|null;
+  lastUpdated: number;
+};
 
-  const fetchData = useCallback(async () => {
+export function useDashboard(month: string) {
+  const {user}=useAuth();
+  const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const generation = useRef(0);
+  const busy = useRef(false);
+
+  const refetch = useCallback(async () => {
+    if (!user?.id || busy.current) return;
+    busy.current = true;
+    const id = ++generation.current;
+    setRefreshing(true);
+    const today = jakartaDate();
+    const currentMonth = jakartaMonth();
     try {
-      const month = jakartaMonth();
-      const [openRes, studiosRes, monthRes] = await Promise.all([
-        getSessions('open'),
-        getStudios(true),
-        getSessions('all', month),
+      const selected = getSessions('all', month);
+      const [open, studios, period, current, attention] = await Promise.all([
+        getSessions('open'), getStudios(true), selected,
+        month === currentMonth ? selected : getSessions('all', currentMonth),
+        fetchApi<{ unmatchedOrders: number;sales:OrderSummary }>('/api/admin/dashboard?month=' + encodeURIComponent(month)),
       ]);
-      if (openRes.ok) {
-        setSessions(visibleOpenSessions(openRes.sessions as Session[]));
-        setError(null);
-      } else {
-        setError(openRes.err);
+      if (id !== generation.current) return;
+      if (!open.ok || !studios.ok || !period.ok || !current.ok) {
+        setError('Sebagian data operasional gagal dimuat. Muat ulang untuk mencoba lagi.');
+        return;
       }
-      if (studiosRes.ok) setStudios(studiosRes.studios as Studio[]);
-      if (monthRes.ok) setMonthSessions(monthRes.sessions as Session[]);
-      setLastUpdated(Date.now());
+      setSnapshot({
+        month, today, sessions: visibleOpenSessions(open.sessions as Session[]),
+        monthSessions: period.sessions as Session[],
+        todaySessions: (current.sessions as Session[]).filter(s => s.date === today),
+        studios: studios.studios as Studio[],
+        unmatchedOrders: attention.ok ? attention.unmatchedOrders : null,
+        sales:attention.ok?attention.sales:null,
+        lastUpdated: Date.now(),
+      });
+      setError(attention.ok ? null : 'Jumlah order luar jam belum tersedia.');
     } catch {
-      setError('Gagal memuat data.');
+      if (id === generation.current) setError('Gagal memuat data dashboard.');
     } finally {
-      setLoading(false);
+      if (id === generation.current) { busy.current = false; setRefreshing(false); }
     }
-  }, []);
+  }, [month,user?.id]);
 
   useEffect(() => {
-    fetchData();
-    const interval = setInterval(fetchData, 10000);
-    return () => clearInterval(interval);
-  }, [fetchData]);
+    setError(null);
+    void refetch();
+    const timer = setInterval(() => { if (document.visibilityState === 'visible') void refetch(); }, 10000);
+    const onVisible = () => { if (document.visibilityState === 'visible') void refetch(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      ++generation.current; busy.current = false;
+      clearInterval(timer); document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [refetch]);
 
-  return { sessions, monthSessions, studios, loading, error, lastUpdated, refetch: fetchData };
+  const data = snapshot?.month === month ? snapshot : null;
+  return {
+    sessions: data?.sessions ?? [], monthSessions: data?.monthSessions ?? [],
+    todaySessions: data?.todaySessions ?? [], today: data?.today ?? jakartaDate(),
+    sales:data?.sales??null,
+    studios: data?.studios ?? [], unmatchedOrders: data?.unmatchedOrders ?? null,
+    loading: !data, error, refreshing, lastUpdated: data?.lastUpdated ?? null, refetch,
+  };
 }

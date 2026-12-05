@@ -21,16 +21,17 @@ function progress(value: number, target: number): number {
 }
 
 export function PerformanceStats({ sessions, target, currentMonth }: PerformanceStatsProps) {
-  const totalGmv = sessions.reduce((sum, s) => sum + (s.gmv || 0), 0);
-  const totalViewers = sessions.reduce((sum, s) => sum + (s.viewers || 0), 0);
-  const totalClosings = sessions.reduce((sum, s) => sum + (s.closings || 0), 0);
-  const totalSessions = sessions.length;
+  const main = sessions.filter(s=>!s.coverOf);
+  const totalGmv = main.reduce((sum, s) => sum + (s.gmv || 0), 0);
+  const totalViewers = main.reduce((sum, s) => sum + (s.viewers || 0), 0);
+  const totalClosings = main.reduce((sum, s) => sum + (s.closings || 0), 0);
+  const totalSessions = main.length;
 
   const gmvProgress = target ? progress(totalGmv, target.targetGmv) : 0;
   const sessionsProgress = target ? progress(totalSessions, target.targetSessions) : 0;
 
   const metrics = [
-    { label: 'Total Sesi', value: totalSessions, icon: Video, bg: 'bg-primary/10 text-primary' },
+    { label: 'Sesi Utama', value: totalSessions, icon: Video, bg: 'bg-primary/10 text-primary' },
     { label: 'Total GMV', value: formatCurrency(totalGmv), icon: TrendingUp, bg: 'bg-success/10 text-success' },
     { label: 'Total Viewers', value: totalViewers.toLocaleString('id-ID'), icon: Eye, bg: 'bg-info/10 text-info' },
     { label: 'Total Closing', value: totalClosings, icon: ShoppingCart, bg: 'bg-warning/10 text-warning' },

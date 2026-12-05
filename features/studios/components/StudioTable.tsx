@@ -1,5 +1,7 @@
 "use client";
 
+import Link from 'next/link';
+import {studioModeLabel,defaultStudioConfig} from '@/lib/studio-config';
 import { Edit3 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -9,9 +11,12 @@ interface StudioTableProps {
   studios: Studio[];
   loading?: boolean;
   onEdit?: (studio: Studio) => void;
+  onManage?: (studio: Studio, action: 'archive'|'restore'|'delete')=>void;
+  busy?:boolean;
+  onCampaign?:(studio:Studio)=>void;
 }
 
-export function StudioTable({ studios, loading = false, onEdit }: StudioTableProps) {
+export function StudioTable({ studios, loading = false, onEdit,onManage,onCampaign,busy=false }: StudioTableProps) {
   if (loading) {
     return (
       <div className="px-6 py-8 text-center text-sm text-muted-foreground" role="status">
@@ -23,11 +28,12 @@ export function StudioTable({ studios, loading = false, onEdit }: StudioTablePro
   if (studios.length === 0) {
     return (
       <div className="px-6 py-8 text-center text-sm text-muted-foreground" role="status">
-        Belum ada studio.
+        Tidak ada studio yang sesuai.
       </div>
     );
   }
 
+  const actions=(s:Studio)=><div className="flex flex-wrap justify-end gap-1.5">{!s.archived&&onEdit&&<Button variant="outline" size="sm" disabled={busy} onClick={()=>onEdit(s)}>Edit</Button>}{!s.archived&&onCampaign&&<Button variant="outline" size="sm" disabled={busy} onClick={()=>onCampaign(s)}>Campaign</Button>}{onManage&&<><Button variant="outline" size="sm" disabled={busy} onClick={()=>onManage(s,s.archived?'restore':'archive')}>{s.archived?'Pulihkan':'Arsipkan'}</Button><Button variant="outline" size="sm" disabled={busy} className="text-destructive" onClick={()=>onManage(s,'delete')}>Hapus</Button></>}</div>;
   return (
     <>
       {/* Mobile Card View */}
@@ -36,27 +42,16 @@ export function StudioTable({ studios, loading = false, onEdit }: StudioTablePro
           <div key={s.id} className="space-y-2.5 px-4 py-3.5">
             <div className="flex items-start justify-between gap-2">
               <div>
-                <div className="font-semibold text-foreground">
-                  #{s.sortOrder} {s.name}
-                </div>
+                <Link href={'/dashboard/studios/'+encodeURIComponent(s.id)} className="block font-semibold hover:underline">#{s.sortOrder} {s.name}</Link>
                 <div className="mt-0.5 font-mono text-xs text-muted-foreground">
                   Operasional: {s.openHour}:00 – {s.closeHour}:00
                 </div>
               </div>
-              {onEdit && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => onEdit(s)}
-                  aria-label={`Edit studio ${s.name}`}
-                >
-                  <Edit3 className="h-3.5 w-3.5" />
-                </Button>
-              )}
+              {actions(s)}
             </div>
             <div className="flex flex-wrap items-center gap-2 text-xs">
-              {s.active ? <Badge variant="success">Aktif</Badge> : <Badge variant="secondary">Nonaktif</Badge>}
+              <Badge variant="outline">{studioModeLabel((s.config??defaultStudioConfig()).mode)} / {s.config?.duration===null?'Fleksibel':(s.config?.duration??60)+'m'}</Badge>
+              {s.archived ? <Badge variant="secondary">Diarsipkan</Badge> : s.active ? <Badge variant="success">Aktif</Badge> : <Badge variant="secondary">Nonaktif</Badge>}
               {s.dates24h.length > 0 && <Badge variant="secondary">{s.dates24h.length} tgl 24j</Badge>}
               <span className="text-muted-foreground">
                 {s.allowedHostIds === null ? 'Semua host' : `${s.allowedHostIds.length} host diizinkan`}
@@ -84,7 +79,7 @@ export function StudioTable({ studios, loading = false, onEdit }: StudioTablePro
             {studios.map((s) => (
               <tr key={s.id} className="transition-colors hover:bg-muted/30">
                 <td className="px-6 py-3.5 font-mono text-muted-foreground">{s.sortOrder}</td>
-                <td className="px-6 py-3.5 font-medium text-foreground">{s.name}</td>
+                <td className="px-6 py-3.5 font-medium text-foreground"><Link href={'/dashboard/studios/'+encodeURIComponent(s.id)} className="hover:underline">{s.name}</Link><p className="text-xs text-muted-foreground">{studioModeLabel((s.config??defaultStudioConfig()).mode)} / {s.config?.duration===null?'Fleksibel':(s.config?.duration??60)+'m'}</p></td>
                 <td className="px-6 py-3.5 font-mono text-muted-foreground">
                   {s.openHour}:00 - {s.closeHour}:00
                 </td>
@@ -99,25 +94,14 @@ export function StudioTable({ studios, loading = false, onEdit }: StudioTablePro
                   {s.allowedHostIds === null ? 'Semua host' : `${s.allowedHostIds.length} host`}
                 </td>
                 <td className="px-6 py-3.5">
-                  {s.active ? (
+                  {s.archived ? <Badge variant="secondary">Diarsipkan</Badge> : s.active ? (
                     <Badge variant="success">Aktif</Badge>
                   ) : (
                     <Badge variant="secondary">Nonaktif</Badge>
                   )}
                 </td>
                 <td className="px-6 py-3.5 text-right">
-                  {onEdit && (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => onEdit(s)}
-                      title="Edit studio"
-                      aria-label={`Edit studio ${s.name}`}
-                    >
-                      <Edit3 className="h-4 w-4" />
-                    </Button>
-                  )}
+                  {actions(s)}
                 </td>
               </tr>
             ))}

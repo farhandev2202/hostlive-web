@@ -3,9 +3,8 @@
 import { XCircle } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { jakartaDate, jakartaMinutes } from '@/lib/time';
+import { hhmm, isHanging as sessionHanging } from '@/lib/time';
 import type { Session } from '../types';
-import { HANGING_THRESHOLD_MS } from '../types';
 
 interface LiveSessionsTableProps {
   sessions: Session[];
@@ -46,22 +45,11 @@ export function LiveSessionsTable({ sessions, loading = false, onResolve }: Live
     );
   }
 
-  const today = jakartaDate();
-  const nowMin = jakartaMinutes();
 
   const getRowMeta = (s: Session) => {
     const base = s.status === 'menunggu_hasil' && s.endedAt ? s.endedAt : s.startedAt;
-    const isHanging =
-      (s.status === 'berjalan' && Date.now() - s.startedAt > HANGING_THRESHOLD_MS) ||
-      (s.status === 'menunggu_hasil' && s.endedAt !== null && Date.now() - s.endedAt > 60 * 60 * 1000);
-    const overtimeMin =
-      s.status === 'berjalan'
-        ? s.date === today
-          ? nowMin - s.slotEnd
-          : s.date < today
-          ? 1440 - s.slotEnd + nowMin
-          : -1
-        : -1;
+    const isHanging=sessionHanging(s);
+    const overtimeMin=s.status==='berjalan'?Math.floor((Date.now()-(Date.parse(s.date+'T00:00:00+07:00')+s.slotEnd*60000))/60000):-1;
     const isOvertime = overtimeMin >= 0;
     return { base, isHanging, overtimeMin, isOvertime };
   };
@@ -84,7 +72,7 @@ export function LiveSessionsTable({ sessions, loading = false, onResolve }: Live
                     <div className="text-xs text-muted-foreground">backup {s.coversHostName}</div>
                   )}
                   <div className="mt-0.5 text-xs text-muted-foreground">
-                    {s.studioName} · Slot {Math.floor(s.slotStart / 60)}:00–{Math.floor(s.slotEnd / 60)}:00
+                    {s.studioName} · Slot {hhmm(s.slotStart)}–{hhmm(s.slotEnd)}
                   </div>
                 </div>
                 <Button
@@ -147,7 +135,7 @@ export function LiveSessionsTable({ sessions, loading = false, onResolve }: Live
                   </td>
                   <td className="px-6 py-3.5 text-muted-foreground">{s.studioName}</td>
                   <td className="px-6 py-3.5 font-mono text-muted-foreground">
-                    {Math.floor(s.slotStart / 60)}:00 - {Math.floor(s.slotEnd / 60)}:00
+                    {hhmm(s.slotStart)} - {hhmm(s.slotEnd)}
                   </td>
                   <td className="px-6 py-3.5 font-mono text-muted-foreground">{formatTime(s.startedAt)}</td>
                   <td className="px-6 py-3.5 font-mono text-muted-foreground">{formatDuration(base)}</td>

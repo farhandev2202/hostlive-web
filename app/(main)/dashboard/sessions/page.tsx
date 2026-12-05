@@ -6,9 +6,9 @@ import { Home, ChevronRight, CheckCircle2, AlertCircle, X, Plus } from 'lucide-r
 import { useAuth } from '@/components/providers/AuthProvider';
 import { useMonth } from '@/components/providers/MonthProvider';
 import { verifySessions, adminUpdateSession, createManualSession, getHosts, getStudios } from '@/lib/api-service';
-import { jakartaDate, jakartaMonth } from '@/lib/time';
+import { jakartaDate, jakartaMonth, hhmm } from '@/lib/time';
 import { parseCount } from '@/lib/validate';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useSessions } from '@/features/sessions/hooks/useSessions';
 import { SessionTable } from '@/features/sessions/components/SessionTable';
 import { SlotBoard } from '@/features/sessions/components/SlotBoard';
@@ -28,6 +28,7 @@ function monthEnd(month: string): string {
 export default function SessionsPage() {
   const { user, loading: authLoading } = useAuth();
   const router = useRouter();
+  const params = useSearchParams();
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [editTarget, setEditTarget] = useState<Session | null>(null);
   const [editData, setEditData] = useState({
@@ -41,7 +42,7 @@ export default function SessionsPage() {
   const { month: filterMonth } = useMonth();
   const [showManual, setShowManual] = useState(false);
   const [hosts, setHosts] = useState<Array<{ id: string; name: string }>>([]);
-  const [studios, setStudios] = useState<Array<{ id: string; name: string; openHour: number; closeHour: number }>>([]);
+  const [studios, setStudios] = useState<Array<{ id: string; name: string; openHour: number; closeHour: number; dates24h: string[]; active: boolean }>>([]);
   const [boardFrom, setBoardFrom] = useState(() => `${jakartaMonth()}-01`);
   const [boardTo, setBoardTo] = useState(() => monthEnd(jakartaMonth()));
   const [boardDate, setBoardDate] = useState(() => jakartaDate());
@@ -59,6 +60,13 @@ export default function SessionsPage() {
     verified: true,
   });
   const [filterStatus, setFilterStatus] = useState<string>('');
+  const [search, setSearch] = useState('');
+  const [filterStudio, setFilterStudio] = useState(params.get('studioId') || '');
+  const [filterHost, setFilterHost] = useState(params.get('hostId') || '');
+  useEffect(()=>{setFilterStudio(params.get('studioId')||'');setFilterHost(params.get('hostId')||'');if(params.get('status')==='unverified')setFilterStatus('unverified');},[params]);
+  const [filterKind, setFilterKind] = useState('all');
+  const [verifying, setVerifying] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [success, setSuccess] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -101,6 +109,8 @@ export default function SessionsPage() {
               name: s.name,
               openHour: Number(s.openHour ?? 6),
               closeHour: Number(s.closeHour ?? 22),
+              dates24h: s.dates24h || [],
+              active: Boolean(s.active),
             })),
           );
         }
@@ -111,6 +121,7 @@ export default function SessionsPage() {
   useEffect(() => {
     const start = `${filterMonth}-01`;
     const end = monthEnd(filterMonth);
+    setSelectedIds(new Set());
     setBoardFrom(start);
     setBoardTo(end);
     const today = jakartaDate();
@@ -128,6 +139,8 @@ export default function SessionsPage() {
       setError('Jam selesai harus lebih besar dari jam mulai.');
       return;
     }
+    if (saving) return;
+    setSaving(true);
     const res = await createManualSession({
       hostId: manual.hostId,
       studioId: manual.studioId,
@@ -141,6 +154,7 @@ export default function SessionsPage() {
       note: manual.note || undefined,
       verified: manual.verified,
     });
+    setSaving(false);
     if (res.ok) {
       setSuccess('Sesi manual berhasil disimpan.');
       setShowManual(false);
@@ -165,15 +179,24 @@ export default function SessionsPage() {
   };
 
   const filteredSessions = sessions.filter((s) => {
-    if (filterStatus && s.status !== filterStatus) return false;
+    if (filterStatus === "unverified" ? !(s.status === "selesai" && !s.coverOf && !s.verified) : filterStatus && s.status !== filterStatus) return false;
+    if (filterStudio && s.studioId !== filterStudio) return false;
+    if (filterHost && s.hostId !== filterHost) return false;
+    if (filterKind !== "all" && (filterKind === "backup") !== !!s.coverOf) return false;
+    if (!([s.hostName,s.studioName,s.date].join(" ").toLowerCase().includes(search.trim().toLowerCase()))) return false;
     return true;
   });
 
   const sessionsPager = usePagination(filteredSessions, 10);
+  const eligible = filteredSessions.filter(s => s.status==='selesai' && !s.coverOf && !s.verified);
+  const selectedEligible = eligible.filter(s => selectedIds.has(s.id));
+  useEffect(() => { sessionsPager.setPage(1); setSelectedIds(new Set()); }, [filterMonth, filterStatus, filterStudio, filterHost, filterKind, search]);
 
   const handleVerifySelected = async () => {
-    if (selectedIds.size === 0) return;
-    const res = await verifySessions(Array.from(selectedIds));
+    if (verifying || !selectedEligible.length || loading) return;
+    setVerifying(true); setError(null);
+    const res = await verifySessions(selectedEligible.map(s=>s.id));
+    setVerifying(false);
     if (res.ok) {
       setSuccess(`${res.count} sesi berhasil diverifikasi.`);
       setSelectedIds(new Set());
@@ -192,6 +215,7 @@ export default function SessionsPage() {
       note: session.note || '',
       verified: session.verified,
     });
+    setError(null);
     setEditTarget(session);
   };
 
@@ -215,7 +239,10 @@ export default function SessionsPage() {
       note: editData.note || undefined,
       verified: editData.verified,
     };
+    if (saving) return;
+    setSaving(true);
     const res = await adminUpdateSession(editTarget.id, data);
+    setSaving(false);
     if (res.ok) {
       setSuccess('Sesi berhasil diperbarui.');
       setEditTarget(null);
@@ -226,8 +253,8 @@ export default function SessionsPage() {
   };
 
   return (
-    <div className="space-y-6">
-      <div className="sticky top-16 z-20 flex flex-col gap-3 rounded-xl border border-border bg-card/95 p-3 shadow-sm backdrop-blur sm:flex-row sm:items-center sm:justify-between">
+    <div className="admin-page-stack space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex flex-col gap-1">
           <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
             <Link href="/dashboard" aria-label="Dashboard" className="-m-1 rounded p-1 hover:text-foreground">
@@ -253,15 +280,16 @@ export default function SessionsPage() {
             <option value="berjalan">Berjalan</option>
             <option value="menunggu_hasil">Menunggu Hasil</option>
             <option value="selesai">Selesai</option>
+            <option value="unverified">Belum diverifikasi</option>
           </select>
-          <Button type="button" variant="outline" onClick={() => setShowManual(true)}>
+          <Button type="button" onClick={() => {setManual(m=>({...m,date:jakartaDate().startsWith(filterMonth)?jakartaDate():filterMonth+"-01"}));setError(null);setShowManual(true);}}>
             <Plus className="mr-1.5 h-4 w-4" />
             Input Sesi Manual
           </Button>
-          {selectedIds.size > 0 && (
-            <Button type="button" onClick={handleVerifySelected}>
+          {selectedEligible.length > 0 && (
+            <Button type="button" onClick={handleVerifySelected} disabled={verifying || loading}>
               <CheckCircle2 className="mr-1.5 h-4 w-4" />
-              Verifikasi ({selectedIds.size})
+              Verifikasi ({selectedEligible.length})
             </Button>
           )}
         </div>
@@ -291,9 +319,12 @@ export default function SessionsPage() {
         </div>
       )}
 
+      <div className="admin-metric-grid grid gap-3">
+        {[{label:'Semua sesi',v:sessions.length,filter:''},{label:'Sedang live',v:sessions.filter(s=>s.status==='berjalan').length,filter:'berjalan'},{label:'Menunggu hasil',v:sessions.filter(s=>s.status==='menunggu_hasil').length,filter:'menunggu_hasil'},{label:'Belum diverifikasi',v:sessions.filter(s=>s.status==='selesai'&&!s.coverOf&&!s.verified).length,filter:'unverified'}].map(m=><button key={m.label} type="button" aria-pressed={filterStatus===m.filter} onClick={()=>{setFilterStatus(m.filter);document.getElementById('session-list')?.scrollIntoView({block:'start'});}} className={'rounded-xl border bg-card p-4 text-left transition-colors hover:bg-accent '+(filterStatus===m.filter?'border-signal':'border-border')}><p className="text-xs text-muted-foreground">{m.label}</p><p className="mt-2 font-mono text-xl font-semibold">{loading?'--':m.v}</p></button>)}
+      </div>
       <SlotBoard
         sessions={sessions}
-        studios={studios}
+        studios={studios.filter(s=>s.active || sessions.some(x=>x.studioId===s.id))}
         month={filterMonth}
         from={boardFrom}
         to={boardTo}
@@ -303,18 +334,20 @@ export default function SessionsPage() {
         onDateChange={setBoardDate}
       />
 
-      <Card>
-        <CardHeader className="flex flex-row items-center justify-between">
-          <CardTitle>Semua Sesi</CardTitle>
+      <Card id="session-list" className="scroll-mt-32">
+        <CardHeader className="flex flex-wrap items-center justify-between gap-2">
+          <CardTitle>Daftar sesi periode {filterMonth}</CardTitle>
           <Badge variant="secondary">{filteredSessions.length} sesi</Badge>
         </CardHeader>
         <CardContent className="p-0">
+          <div className="flex flex-wrap items-center gap-2 border-b border-border p-4"><Input aria-label="Cari sesi" placeholder="Cari host, studio, tanggal" value={search} onChange={e=>setSearch(e.target.value)} className="w-full sm:w-64"/><select aria-label="Filter studio" value={filterStudio} onChange={e=>setFilterStudio(e.target.value)} className="h-10 rounded-lg border border-input bg-background px-3 text-sm"><option value="">Semua studio</option>{studios.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select><select aria-label="Filter host" value={filterHost} onChange={e=>setFilterHost(e.target.value)} className="h-10 rounded-lg border border-input bg-background px-3 text-sm"><option value="">Semua host</option>{[...new Map([...hosts.map(h=>[h.id,h.name] as const),...sessions.map(s=>[s.hostId,s.hostName] as const),...(filterHost&&!hosts.some(h=>h.id===filterHost)&&!sessions.some(s=>s.hostId===filterHost)?[[filterHost,"Host terpilih"] as const]:[])]).entries()].map(([id,name])=><option key={id} value={id}>{name}</option>)}</select><select aria-label="Jenis sesi" value={filterKind} onChange={e=>setFilterKind(e.target.value)} className="h-10 rounded-lg border border-input bg-background px-3 text-sm"><option value="all">Semua jenis</option><option value="main">Utama</option><option value="backup">Backup</option></select><Button variant="outline" size="sm" onClick={()=>{setSearch("");setFilterStudio("");setFilterHost("");setFilterKind("all");setFilterStatus("");}}>Reset</Button></div>
+          <div className="flex flex-wrap items-center gap-2 px-4 py-3 text-xs text-muted-foreground"><span>{selectedEligible.length} sesi dipilih untuk verifikasi</span><Button size="sm" variant="outline" disabled={!eligible.length||loading} onClick={()=>setSelectedIds(new Set(eligible.map(s=>s.id)))}>Pilih semua yang belum diverifikasi ({eligible.length})</Button>{selectedEligible.length>0&&<Button variant="outline" size="sm" onClick={()=>setSelectedIds(new Set())}>Batal pilih</Button>}{selectedEligible.length>0&&<Button size="sm" disabled={verifying||loading} onClick={handleVerifySelected}>Verifikasi ({selectedEligible.length})</Button>}</div>
           <div className="overflow-x-auto">
             <SessionTable
               sessions={sessionsPager.pagedItems}
               loading={loading}
               showCheckbox={true}
-              selectedIds={selectedIds}
+              selectedIds={new Set(selectedEligible.map(s=>s.id))}
               onToggleSelect={(id) => {
                 const next = new Set(selectedIds);
                 if (next.has(id)) next.delete(id);
@@ -322,8 +355,7 @@ export default function SessionsPage() {
                 setSelectedIds(next);
               }}
               onSelectAll={(checked) => {
-                if (checked) setSelectedIds(new Set(sessionsPager.pagedItems.map((s) => s.id)));
-                else setSelectedIds(new Set());
+                setSelectedIds(prev=>{const next=new Set(prev);for(const s of sessionsPager.pagedItems.filter(s=>s.status==="selesai"&&!s.coverOf&&!s.verified)){if(checked)next.add(s.id);else next.delete(s.id);}return next;});
               }}
               onEdit={openEdit}
             />
@@ -345,7 +377,7 @@ export default function SessionsPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs" role="dialog" aria-modal="true">
           <Card className="w-full max-w-lg shadow-2xl">
             <CardHeader className="flex flex-row items-center justify-between border-b border-border pb-4">
-              <CardTitle>Koreksi Hasil Sesi</CardTitle>
+              <div><CardTitle>Koreksi Hasil Sesi</CardTitle><p className="mt-1 text-xs text-muted-foreground">{editTarget.hostName} / {editTarget.studioName} / {editTarget.date} / {hhmm(editTarget.slotStart)} - {hhmm(editTarget.slotEnd)}</p></div>
               <button
                 type="button"
                 onClick={() => setEditTarget(null)}
@@ -356,6 +388,7 @@ export default function SessionsPage() {
               </button>
             </CardHeader>
             <CardContent className="space-y-4 pt-5">
+              {error && <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 {([
                   ['viewers', 'Viewers'],
@@ -403,7 +436,7 @@ export default function SessionsPage() {
                 <Button type="button" variant="outline" onClick={() => setEditTarget(null)}>
                   Batal
                 </Button>
-                <Button type="button" onClick={handleUpdate}>
+                <Button type="button" onClick={handleUpdate} disabled={saving}>
                   Simpan Perubahan
                 </Button>
               </div>
@@ -432,6 +465,7 @@ export default function SessionsPage() {
               </button>
             </CardHeader>
             <CardContent className="space-y-4 pt-5">
+              {error && <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div className="space-y-1.5">
                   <label htmlFor="m-host" className="text-sm font-medium text-foreground">Host</label>
@@ -540,7 +574,7 @@ export default function SessionsPage() {
                 <Button type="button" variant="outline" onClick={() => setShowManual(false)}>
                   Batal
                 </Button>
-                <Button type="button" onClick={handleManualSubmit}>
+                <Button type="button" onClick={handleManualSubmit} disabled={saving}>
                   Simpan Sesi Manual
                 </Button>
               </div>

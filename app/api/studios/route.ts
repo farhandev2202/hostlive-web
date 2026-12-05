@@ -4,6 +4,8 @@ import { requireUser, requireAdmin, ok, fail, readJson } from '@/lib/http';
 import { loadStudios } from '@/lib/queries';
 import { parseStudioName } from '@/lib/validate';
 import { writeAudit } from '@/lib/audit';
+import {defaultStudioConfig,parseStudioConfig} from '@/lib/studio-config';
+import {ensureStudioConfig,validateAssignedHosts} from '@/lib/studio-config-db';
 import { normalizeDates, normalizeAllowed } from '@/lib/studio-helpers';
 
 export const runtime = 'nodejs';
@@ -35,6 +37,8 @@ export async function POST(req: Request) {
   const allowed = body.allowedHostIds === undefined ? null : normalizeAllowed(body.allowedHostIds);
   if (allowed === undefined) return fail('Daftar host diizinkan tidak valid.', 400);
 
+  await ensureStudioConfig();
+  let config;try{config=parseStudioConfig(body.config??defaultStudioConfig(),open,close,allowed);await validateAssignedHosts(config);}catch(e){return fail(e instanceof Error?e.message:'Konfigurasi tidak valid.',400)}
   const dup = await query<RowDataPacket>('SELECT id FROM studios WHERE name = ? COLLATE utf8mb4_0900_ai_ci LIMIT 1', [name]);
   if (dup.length) return fail('Nama studio sudah dipakai.', 409);
 
@@ -43,13 +47,13 @@ export async function POST(req: Request) {
   const id = `studio_${Date.now()}`;
   const active = body.active === undefined ? 1 : body.active ? 1 : 0;
   await execute(
-    `INSERT INTO studios (id, name, sort_order, open_hour, close_hour, dates_24h_json, allowed_hosts_json, active)
-     VALUES (?, ?, ?, ?, ?, CAST(? AS JSON), CAST(? AS JSON), ?)`,
-    [id, name, order, open, close, JSON.stringify(dates), allowed === null ? null : JSON.stringify(allowed), active],
+    `INSERT INTO studios (id, name, sort_order, open_hour, close_hour, dates_24h_json, allowed_hosts_json, active, config_json)
+     VALUES (?, ?, ?, ?, ?, CAST(? AS JSON), CAST(? AS JSON), ?, CAST(? AS JSON))`,
+    [id, name, order, open, close, JSON.stringify(dates), allowed === null ? null : JSON.stringify(allowed), active, JSON.stringify(config)],
   );
   await writeAudit({
     actor: r.user, action: 'studio.create', entityType: 'studio', entityId: id,
-    summary: `Tambah studio ${name}`, after: { name, openHour: open, closeHour: close, dates24h: dates, allowedHostIds: allowed, active: !!active },
+    summary: `Tambah studio ${name}`, after: { name, openHour: open, closeHour: close, dates24h: dates, allowedHostIds: allowed, active: !!active,config },
   });
   return ok({ id });
 }

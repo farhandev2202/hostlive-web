@@ -46,7 +46,7 @@ export function ReportsTable({ reportData, targets, loading = false }: ReportsTa
   return (
     <>
       {/* Mobile & Tablet Card Grid (< lg) */}
-      <div className="grid grid-cols-1 divide-y divide-border sm:grid-cols-2 sm:gap-3 sm:divide-y-0 sm:p-4 md:grid-cols-1 lg:hidden">
+      <div className="grid grid-cols-1 divide-y divide-border sm:grid-cols-2 sm:gap-3 sm:divide-y-0 sm:p-4 lg:hidden">
         {reportData.map((r) => {
           const target = getTargetForHost(r.hostId);
           const gmvProgress = target ? progress(r.gmv, target.targetGmv) : 0;

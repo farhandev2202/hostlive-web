@@ -1,5 +1,6 @@
 import type { RowDataPacket } from 'mysql2/promise';
 import type { Host, Session, Studio } from './types';
+import {defaultStudioConfig} from './studio-config';
 
 const jsonArr = (v: unknown): string[] => {
   if (Array.isArray(v)) return v as string[];
@@ -33,6 +34,9 @@ export function mapStudio(r: RowDataPacket): Studio {
   return {
     id: r.id,
     name: r.name,
+    archived: !!r.archived,
+    campaigns: r.campaigns_json==null?[]:typeof r.campaigns_json==='string'?JSON.parse(r.campaigns_json):r.campaigns_json,
+    config: r.config_json==null?defaultStudioConfig():typeof r.config_json==='string'?JSON.parse(r.config_json):r.config_json,
     sortOrder: Number(r.sort_order),
     openHour: Number(r.open_hour),
     closeHour: Number(r.close_hour),

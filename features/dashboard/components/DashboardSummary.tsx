@@ -3,7 +3,7 @@
 import { Card } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
 import type { Session } from '../types';
-import { HANGING_THRESHOLD_MS } from '../types';
+import { isHanging } from '@/lib/time';
 
 interface DashboardSummaryProps {
   sessions: Session[];
@@ -12,11 +12,7 @@ interface DashboardSummaryProps {
 export function DashboardSummary({ sessions }: DashboardSummaryProps) {
   const runningCount = sessions.filter((s) => s.status === 'berjalan').length;
   const pendingCount = sessions.filter((s) => s.status === 'menunggu_hasil').length;
-  const hangingCount = sessions.filter(
-    (s) =>
-      (s.status === 'berjalan' && Date.now() - s.startedAt > HANGING_THRESHOLD_MS) ||
-      (s.status === 'menunggu_hasil' && s.endedAt !== null && Date.now() - s.endedAt > 60 * 60 * 1000),
-  ).length;
+  const hangingCount=sessions.filter(s=>isHanging(s)).length;
 
   const items = [
     {

@@ -1,37 +1,40 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { getSessions } from '@/lib/api-service';
 import type { Session, SessionFilters } from '../types';
 
 export function useSessions(filters: SessionFilters = {}) {
-  const [sessions, setSessions] = useState<Session[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const month = filters.month;
+  const [snapshot, setSnapshot] = useState<{ month?: string; sessions: Session[] } | null>(null);
+  const [request, setRequest] = useState<{ month?: string; loading: boolean; error: string | null }>({ loading: true, error: null });
+  const generation = useRef(0);
 
   const fetchSessions = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+    const id = ++generation.current;
+    setRequest({ month, loading: true, error: null });
     try {
-      const res = await getSessions('all', filters.month);
+      const res = await getSessions('all', month);
+      if (id !== generation.current) return;
       if (res.ok) {
-        setSessions(res.sessions);
+        setSnapshot({ month, sessions: res.sessions });
+        setRequest({ month, loading: false, error: null });
       } else {
-        setError(res.err);
+        setRequest({ month, loading: false, error: res.err });
       }
     } catch {
-      setError('Gagal memuat data sesi.');
-    } finally {
-      setLoading(false);
+      if (id === generation.current) setRequest({ month, loading: false, error: 'Gagal memuat data sesi.' });
     }
-  }, [filters.month]);
+  }, [month]);
 
   useEffect(() => {
-    fetchSessions();
+    void fetchSessions();
+    return () => { ++generation.current; };
   }, [fetchSessions]);
 
-  const filteredSessions = sessions.filter((s) => {
-    if (filters.status && s.status !== filters.status) return false;
-    return true;
-  });
-
-  return { sessions: filteredSessions, loading, error, refetch: fetchSessions };
+  const sessions = snapshot && snapshot.month === month ? snapshot.sessions : [];
+  return {
+    sessions: filters.status ? sessions.filter(s => s.status === filters.status) : sessions,
+    loading: request.month !== month || request.loading,
+    error: request.month === month ? request.error : null,
+    refetch: fetchSessions,
+  };
 }

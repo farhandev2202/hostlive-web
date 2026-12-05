@@ -163,7 +163,7 @@ export default function ReportsPage() {
     .sort((a, b) => b.pct - a.pct);
 
   return (
-    <div className="space-y-6">
+    <div className="admin-page-stack space-y-6">
       <div className="flex flex-col gap-1">
         <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
           <Link href="/dashboard" aria-label="Dashboard" className="-m-1 rounded p-1 hover:text-foreground">
@@ -178,7 +178,7 @@ export default function ReportsPage() {
         <p className="text-sm text-muted-foreground">Evaluasi performa host, target bulanan, leaderboard backup, dan ekspor CSV.</p>
       </div>
 
-      <div className="sticky top-16 z-20 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card/95 px-4 py-3 shadow-sm backdrop-blur">
+      <div className="admin-page-toolbar sticky top-16 z-20 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card/95 px-4 py-3 shadow-sm backdrop-blur">
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <CalendarDays className="h-4 w-4 text-signal" />
           <span className="text-muted-foreground">Periode</span>
@@ -245,7 +245,7 @@ export default function ReportsPage() {
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+      <div className="admin-metric-grid grid gap-3">
         {[
           { label: 'Total GMV', value: `Rp ${totalGmv.toLocaleString('id-ID')}`, icon: Wallet, tone: 'text-success', delta: deltaPct(totalGmv, prevTotals?.gmv) },
           { label: 'Komisi', value: `Rp ${totalCommission.toLocaleString('id-ID')}`, icon: Wallet, tone: 'text-foreground', delta: deltaPct(totalCommission, prevTotals?.commission) },
@@ -255,12 +255,12 @@ export default function ReportsPage() {
         ].map((item) => (
           <Card key={item.label}>
             <CardContent className="flex items-start gap-3 p-4">
-              <span className="mt-0.5 flex h-8 w-8 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+              <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
                 <item.icon className="h-4 w-4" />
               </span>
               <div className="min-w-0">
                 <div className="text-xs text-muted-foreground">{item.label}</div>
-                <div className={`mt-0.5 truncate font-mono text-lg font-semibold tracking-tight ${item.tone}`}>{item.value}</div>
+                <div className={`admin-metric-value mt-0.5 font-mono text-lg font-semibold tracking-tight ${item.tone}`}>{item.value}</div>
                 {item.delta !== null && (
                   <div className={`mt-0.5 inline-flex items-center gap-0.5 text-[11px] font-medium ${item.delta >= 0 ? 'text-success' : 'text-destructive'}`}>
                     {item.delta >= 0 ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}
@@ -274,7 +274,7 @@ export default function ReportsPage() {
       </div>
 
       {(targetSummary || insights) && (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
           {targetSummary && (
             <Card className="lg:col-span-2">
               <CardHeader className="flex flex-row items-center justify-between pb-2">
@@ -385,7 +385,7 @@ export default function ReportsPage() {
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
         <Card className="lg:col-span-2">
           <CardHeader className="pb-2">
             <CardTitle className="text-base">Rekap Mingguan</CardTitle>

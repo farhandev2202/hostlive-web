@@ -3,6 +3,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { Home, ChevronRight, AlertCircle, Store, Package, Receipt, Search, AlertTriangle } from 'lucide-react';
+import { PersonalInsights } from '@/components/HostInsights';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { useMonth } from '@/components/providers/MonthProvider';
 import { useRouter } from 'next/navigation';
@@ -166,7 +167,7 @@ export default function HostAnalisisPage() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-col gap-1">
           <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
-            <Link href="/host" aria-label="Sesi Live" className="-m-1 rounded p-1 hover:text-foreground">
+            <Link href="/host" aria-label="Beranda" className="-m-1 rounded p-1 hover:text-foreground">
               <Home className="h-3.5 w-3.5" />
             </Link>
             <ChevronRight className="h-3.5 w-3.5" />
@@ -187,6 +188,7 @@ export default function HostAnalisisPage() {
         </div>
       )}
 
+      <PersonalInsights/>
       {/* Persentase Status Order & Status GMV */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Card>

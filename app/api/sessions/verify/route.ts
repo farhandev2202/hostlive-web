@@ -2,6 +2,7 @@ import type { RowDataPacket } from 'mysql2/promise';
 import { requireAdmin, ok, fail, readJson } from '@/lib/http';
 import { query, execute } from '@/lib/db';
 import { isValidId } from '@/lib/validate';
+import {withLiveMutation} from '@/lib/live-mutation';
 import { writeAudit } from '@/lib/audit';
 
 export const runtime = 'nodejs';
@@ -16,11 +17,13 @@ export async function POST(req: Request) {
   if (!ids.length) return ok({ count: 0 });
 
   // Perbaikan PRD 16.2: hanya sesi utama berstatus selesai yang boleh diverifikasi.
+  return withLiveMutation(async()=>{
   const placeholders = ids.map(() => '?').join(',');
   const rows = await query<RowDataPacket>(
-    `SELECT id FROM sessions WHERE id IN (${placeholders}) AND status = 'selesai' AND cover_of IS NULL AND verified = 0`,
+    `SELECT id,date FROM sessions WHERE id IN (${placeholders}) AND status = 'selesai' AND cover_of IS NULL AND verified = 0`,
     ids,
   );
+  const months=[...new Set(rows.map(r=>String(r.date).slice(0,7)))];if(months.length){const locked=await query<RowDataPacket>("SELECT month FROM month_report_status WHERE status='final' AND month IN ("+months.map(()=>'?').join(',')+")",months);if(locked.length)return fail('Laporan bulan telah final.',409);}
   const targets = rows.map((x) => x.id as string);
   if (!targets.length) return ok({ count: 0 });
 
@@ -36,4 +39,5 @@ export async function POST(req: Request) {
     after: { ids: targets.slice(0, 200) },
   });
   return ok({ count });
+  });
 }

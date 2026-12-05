@@ -2,6 +2,7 @@ import type { RowDataPacket } from 'mysql2/promise';
 import { requireUser, requireAdmin, ok, fail, readJson } from '@/lib/http';
 import { query, execute } from '@/lib/db';
 import { isValidMonth } from '@/lib/validate';
+import {withLiveMutation} from '@/lib/live-mutation';
 import { writeAudit } from '@/lib/audit';
 
 export const runtime = 'nodejs';
@@ -40,6 +41,8 @@ export async function POST(req: Request) {
   const note = typeof body.note === 'string' ? body.note.trim().slice(0, 500) : null;
   if (!isValidMonth(month)) return fail('Bulan tidak valid.', 400);
 
+  return withLiveMutation(async()=>{
+  if(status==='final'){const open=await query<RowDataPacket>("SELECT id FROM sessions WHERE date LIKE ? AND status IN ('berjalan','menunggu_hasil') LIMIT 1",[month+'%']);if(open.length)return fail('Selesaikan semua sesi bulan ini sebelum finalisasi.',409);}
   const now = Date.now();
   const finalizedBy = r.user.username || r.user.name || 'admin';
   await execute(
@@ -67,4 +70,5 @@ export async function POST(req: Request) {
   });
 
   return ok({ month, status, note });
+  });
 }

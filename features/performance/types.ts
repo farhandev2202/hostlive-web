@@ -11,6 +11,7 @@ export interface Session {
   commission: number | null;
   closings: number | null;
   status: string;
+  coverOf?: string | null;
 }
 
 export interface Target {

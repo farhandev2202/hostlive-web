@@ -1,4 +1,6 @@
 import ExcelJS from 'exceljs';
+import {matchActual} from './order-mapping';
+import { financeKey,financeStatus,type FinanceOrder } from './finance-import';
 import JSZip from 'jszip';
 import type { RowDataPacket } from 'mysql2/promise';
 import { execute, query } from '@/lib/db';
@@ -72,6 +74,9 @@ export interface UnmatchedBucket {
 export interface ImportParseResult {
   stats: {
     totalRows: number;
+    financeRows: number;
+    videoRows: number;
+    otherRows: number;
     liveRows: number;
     nonLiveRows: number;
     validLiveRows: number;
@@ -79,6 +84,7 @@ export interface ImportParseResult {
     matchedOrders: number;
     unmatchedOrders: number;
   };
+  financeOrders: FinanceOrder[];
   activeRunningInStudio: number;
   sessions: SessionImportPreview[];
   unmatchedBuckets: UnmatchedBucket[];
@@ -188,6 +194,8 @@ function buildWibTime(
     return null;
   }
   const wibEpoch = Date.UTC(year, month - 1, day, hour, minute, second);
+  const check=new Date(wibEpoch);
+  if(check.getUTCFullYear()!==year||check.getUTCMonth()+1!==month||check.getUTCDate()!==day)return null;
   const orderAt = wibEpoch - WIB_OFFSET_MS;
   const orderDate = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
   const orderMin = hour * 60 + minute;
@@ -306,10 +314,11 @@ async function normalizeTiktokWorkbook(buffer: Buffer): Promise<Buffer> {
   }
 }
 
-export async function parseTiktokExcelBuffer(buffer: Buffer): Promise<{
+export async function parseTiktokExcelBuffer(buffer: Buffer, financeOnly = false): Promise<{
   totalRows: number;
   nonLiveRows: number;
   liveOrders: ParsedTiktokOrder[];
+  financeOrders: FinanceOrder[];
 }> {
   const wb = new ExcelJS.Workbook();
   const normalized = await normalizeTiktokWorkbook(buffer);
@@ -359,6 +368,7 @@ export async function parseTiktokExcelBuffer(buffer: Buffer): Promise<{
     'Status penyelesaian pembayaran pesanan',
     'GMV',
     'Tanggal pesanan',
+    'ID SKU', 'Mata uang', 'Total penghasilan akhir', 'Tanggal penyelesaian pembayaran komisi',
   ];
   for (const col of requiredCols) {
     if (!(col in sample)) {
@@ -368,17 +378,23 @@ export async function parseTiktokExcelBuffer(buffer: Buffer): Promise<{
 
   let nonLiveRows = 0;
   const liveOrders: ParsedTiktokOrder[] = [];
+  const financeOrders: FinanceOrder[] = [];
+  const keys=new Set<string>();
+  const liveIds=new Set<string>();
 
   for (const row of rows) {
     const contentType = String(row['Jenis Konten'] ?? '').trim();
-    if (contentType.toUpperCase() !== 'LIVE') {
-      nonLiveRows++;
-      continue;
-    }
+    if (contentType.toUpperCase() !== 'LIVE') nonLiveRows++;
 
     const orderId = String(row['ID pesanan'] ?? '').trim();
     const dt = parseJakartaDateTime(row['Tanggal pesanan']);
-    if (!orderId || !dt) continue;
+    if (!orderId || !dt) throw new Error("ID pesanan atau tanggal order tidak valid.");
+    const skuId=String(row["ID SKU"]??"").trim();
+    if(!skuId||orderId.length>64||skuId.length>64)throw new Error("ID pesanan/SKU tidak valid.");
+    if(String(row["Mata uang"]??"").trim().toUpperCase()!=="IDR")throw new Error("Keuangan saat ini hanya mendukung mata uang IDR.");
+    const key=financeKey(orderId,skuId);
+    if(keys.has(key))throw new Error("ID pesanan + SKU duplikat dalam file. Periksa sumber Excel.");
+    keys.add(key);
 
     const paymentStatus = String(row['Status penyelesaian pembayaran pesanan'] ?? '').trim();
     const isInvalid = paymentStatus.toLowerCase() === 'tidak memenuhi syarat';
@@ -391,6 +407,18 @@ export async function parseTiktokExcelBuffer(buffer: Buffer): Promise<{
       parseIndoInt(row['Perkiraan Bonus mitra afiliasi']);
     const actualComm = parseIndoInt(row['Total penghasilan akhir']);
 
+    const actualValue=row['Total penghasilan akhir'];
+    const actualText=String(actualValue??'').trim();
+    const actualValid=typeof actualValue==='number'?Number.isFinite(actualValue):/^-?\d[\d.,\s]*$/.test(actualText);
+    const actual=actualValid?(actualText.startsWith('-')?-parseIndoInt(actualText.slice(1)):parseIndoInt(actualValue)):null;
+    const settlement=parseJakartaDateTime(row['Tanggal penyelesaian pembayaran komisi']);
+    const settled=settlement?.orderDate||null;
+    const type=contentType.toLowerCase();
+    const source=type==='live'?'live':type==='video'?'video':type==='showcase'?'showcase':'other';
+    financeOrders.push({key,orderId,skuId,contentId:String(row['ID Konten']??'').trim().slice(0,100),source,affiliate:String(row['Mitra afiliasi']??'').trim().slice(0,160),store:String(row['Nama toko']??'').trim().slice(0,120),product:String(row['Nama produk']??'').trim().slice(0,255),paymentStatus,status:financeStatus(paymentStatus,actual,settled),orderDate:dt.orderDate,orderAt:dt.orderAt,settledDate:settled,settledAt:settlement?.orderAt??null,estimate:estComm,actual,rawGmv});
+    if(source!=='live')continue;
+    if(!financeOnly&&liveIds.has(orderId))throw new Error('Beberapa SKU LIVE pada satu ID pesanan belum didukung modul sesi. Import dihentikan agar hasil tidak salah.');
+    liveIds.add(orderId);
     let gmv = 0;
     let commission = 0;
     let commissionSource: 'actual' | 'estimated' | 'none' = 'none';
@@ -429,7 +457,7 @@ export async function parseTiktokExcelBuffer(buffer: Buffer): Promise<{
   return {
     totalRows: rows.length,
     nonLiveRows,
-    liveOrders,
+    liveOrders,financeOrders,
   };
 }
 
@@ -442,8 +470,10 @@ export async function analyzeImportForStudio(
   buffer: Buffer,
   allowOverwriteVerified = false,
 ): Promise<ImportParseResult> {
-  const parsed = await parseTiktokExcelBuffer(buffer);
+  const parsed = await parseTiktokExcelBuffer(buffer,studioId==="finance-only");
+  if(studioId==="finance-only")return {stats:{totalRows:parsed.totalRows,financeRows:parsed.financeOrders.length,videoRows:parsed.financeOrders.filter(o=>o.source==="video").length,otherRows:parsed.financeOrders.filter(o=>o.source!=="video"&&o.source!=="live").length,liveRows:parsed.liveOrders.length,nonLiveRows:parsed.nonLiveRows,validLiveRows:parsed.liveOrders.filter(o=>o.isValid).length,invalidLiveRows:parsed.liveOrders.filter(o=>!o.isValid).length,matchedOrders:0,unmatchedOrders:0},financeOrders:parsed.financeOrders,activeRunningInStudio:0,sessions:[],unmatchedBuckets:[],orders:[]};
   const dates = [...new Set(parsed.liveOrders.map((o) => o.orderDate))];
+  const times=parsed.liveOrders.map(o=>o.orderAt);
 
   const runningRows = await query<RowDataPacket>(
     "SELECT COUNT(*) AS cnt FROM sessions WHERE studio_id = ? AND status = 'berjalan'",
@@ -458,9 +488,9 @@ export async function analyzeImportForStudio(
       `SELECT id, host_id, host_name, studio_id, studio_name, date, slot_start, slot_end,
               started_at, ended_at, status, verified, viewers, gmv, commission, closings
        FROM sessions
-       WHERE studio_id = ? AND cover_of IS NULL AND date IN (${placeholders})
+       WHERE studio_id = ? AND cover_of IS NULL AND (date IN (${placeholders}) OR (started_at <= ? AND (ended_at > ? OR status='berjalan')))
        ORDER BY date ASC, slot_start ASC`,
-      [studioId, ...dates],
+      [studioId, ...dates,Math.max(...times),Math.min(...times)],
     );
     candidates = rows.map((r) => ({
       id: String(r.id),
@@ -496,22 +526,7 @@ export async function analyzeImportForStudio(
     else invalidLiveRows++;
 
     // 1. Cocokkan berdasar rentang waktu nyata sesi (started_at <= orderAt <= ended_at)
-    let matched = candidates.find(
-      (s) =>
-        s.endedAt !== null &&
-        order.orderAt >= s.startedAt &&
-        order.orderAt <= s.endedAt,
-    );
-
-    // 2. Fallback: cocokkan berdasar tanggal + jam slot (slot_start <= orderMin < slot_end)
-    if (!matched) {
-      matched = candidates.find(
-        (s) =>
-          s.date === order.orderDate &&
-          order.orderMin >= s.slotStart &&
-          order.orderMin < s.slotEnd,
-      );
-    }
+    const {session:matched}=matchActual(order,candidates);
 
     if (matched) {
       matchedCount++;
@@ -570,6 +585,9 @@ export async function analyzeImportForStudio(
   return {
     stats: {
       totalRows: parsed.totalRows,
+      financeRows:parsed.financeOrders.length,
+      videoRows:parsed.financeOrders.filter(o=>o.source==="video").length,
+      otherRows:parsed.financeOrders.filter(o=>o.source!=="video"&&o.source!=="live").length,
       liveRows: parsed.liveOrders.length,
       nonLiveRows: parsed.nonLiveRows,
       validLiveRows,
@@ -577,6 +595,7 @@ export async function analyzeImportForStudio(
       matchedOrders: matchedCount,
       unmatchedOrders: unmatchedCount,
     },
+    financeOrders:parsed.financeOrders,
     activeRunningInStudio,
     sessions: [...bySession.values()].sort((a, b) =>
       a.date === b.date ? a.slotStart - b.slotStart : b.date.localeCompare(a.date),

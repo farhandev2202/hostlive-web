@@ -170,26 +170,27 @@ export default function UnmatchedOrdersPage() {
   const matchingCandidates = useMemo(() => {
     if (!assignTarget) return [];
     return candidateSessions.filter(
-      (s) => s.studioId === assignTarget.studioId && s.status !== 'berjalan',
+      (s) => s.studioId === assignTarget.studioId && s.date===assignTarget.orderDate && s.status === 'selesai' && !s.verified,
     );
   }, [assignTarget, candidateSessions]);
 
   const openAssign = (order: UnmatchedOrder) => {
     setAssignTarget(order);
     const sameDay = candidateSessions.filter(
-      (s) => s.studioId === order.studioId && s.date === order.orderDate && s.status !== 'berjalan',
+      (s) => s.studioId === order.studioId && s.date === order.orderDate && s.status === 'selesai' && !s.verified,
     );
-    setSelectedSessionId(sameDay[0]?.id || '');
+    setSelectedSessionId('');
   };
 
   const handleAssign = async () => {
     if (!assignTarget || !selectedSessionId) return;
+    const reason=window.prompt('Alasan atribusi manual (minimal 5 karakter). GMV ini menjadi tanggung jawab sesi, bukan otomatis GMV aktual.');if(!reason||reason.trim().length<5)return;
     setAssigning(true);
     try {
       const res = await fetch('/api/import/unmatched', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ orderId: assignTarget.orderId, sessionId: selectedSessionId }),
+        body: JSON.stringify({ orderId: assignTarget.orderId, sessionId: selectedSessionId,reason }),
       });
       const data = await res.json();
       if (!data.ok) {
@@ -207,7 +208,7 @@ export default function UnmatchedOrdersPage() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="admin-page-stack space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-col gap-1">
           <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
@@ -248,7 +249,7 @@ export default function UnmatchedOrdersPage() {
       )}
 
       {/* Summary Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="admin-metric-grid grid gap-3">
         <Card>
           <CardContent className="flex items-center gap-4 p-5">
             <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
@@ -351,7 +352,7 @@ export default function UnmatchedOrdersPage() {
           ) : (
             <>
               {/* Mobile & Tablet Card Grid (< lg) */}
-              <div className="grid grid-cols-1 divide-y divide-border sm:grid-cols-2 sm:gap-3 sm:divide-y-0 sm:p-4 md:grid-cols-1 lg:hidden">
+              <div className="grid grid-cols-1 divide-y divide-border sm:grid-cols-2 sm:gap-3 sm:divide-y-0 sm:p-4 lg:hidden">
                 {ordersPager.pagedItems.map((o) => {
                   const isTms = o.paymentStatus.toLowerCase() === 'tidak memenuhi syarat';
                   const isPaid = o.paymentStatus.toLowerCase() === 'sudah dibayar';

@@ -14,7 +14,11 @@ export interface Host {
   updatedAt: number;
 }
 
+import type { StudioConfig } from './studio-config';
 export interface Studio {
+  archived?: boolean;
+  campaigns?: import('@/lib/campaign').Campaign[];
+  config?: StudioConfig;
   id: string;
   name: string;
   sortOrder: number;

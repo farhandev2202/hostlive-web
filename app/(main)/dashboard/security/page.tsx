@@ -110,7 +110,7 @@ export default function SecurityPage() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="admin-page-stack space-y-6">
       <div className="flex flex-col gap-1">
         <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">Akun</span>
         <h1 className="text-[26px] font-semibold leading-tight tracking-tight text-foreground">Keamanan</h1>
@@ -135,8 +135,8 @@ export default function SecurityPage() {
         </div>
       )}
 
-      <div className="grid items-start gap-5 lg:grid-cols-3">
-      <Card className="lg:col-span-2">
+      <div className="grid items-start gap-4 xl:grid-cols-3">
+      <Card className="xl:col-span-2">
         <CardHeader className="pb-3">
           <CardTitle className="flex items-center justify-between gap-2 text-base">
             <span className="flex items-center gap-2">
@@ -226,7 +226,7 @@ export default function SecurityPage() {
                 Simpan di tempat aman. Setiap kode hanya bisa dipakai sekali bila perangkat
                 authenticator hilang.
               </p>
-              <div className="grid grid-cols-2 gap-2 font-mono text-sm sm:grid-cols-4">
+              <div className="grid grid-cols-2 gap-2 font-mono text-sm md:grid-cols-4">
                 {recoveryCodes.map((rc) => (
                   <span key={rc} className="rounded-md border border-border bg-card px-2 py-1.5 text-center">
                     {rc}

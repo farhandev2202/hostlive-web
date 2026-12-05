@@ -4,9 +4,12 @@ import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { Home, ChevronRight, Plus, CheckCircle2, AlertCircle, X } from 'lucide-react';
 import { useAuth } from '@/components/providers/AuthProvider';
-import { createStudio, updateStudio, getHosts } from '@/lib/api-service';
+import { createStudio, updateStudio, getHosts,fetchApi } from '@/lib/api-service';
 import { useRouter } from 'next/navigation';
 import { useStudios } from '@/features/studios/hooks/useStudios';
+import {CampaignEditor} from '@/components/CampaignEditor';
+import { StudioRulesEditor } from '@/components/StudioRulesEditor';
+import {defaultStudioConfig,type StudioConfig} from '@/lib/studio-config';
 import { StudioTable } from '@/features/studios/components/StudioTable';
 import type { Studio } from '@/features/studios/types';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -27,10 +30,16 @@ export default function StudiosPage() {
   const router = useRouter();
   const { studios, loading, error: fetchError, refetch } = useStudios();
   const [hosts, setHosts] = useState<Host[]>([]);
+  const [search, setSearch] = useState('');
+  const [studioStatus, setStudioStatus] = useState('all');
+  const filtered = studios.filter(s => s.name.toLowerCase().includes(search.trim().toLowerCase()) && (studioStatus==='archived'?!!s.archived:!s.archived&&(studioStatus==='all'||(studioStatus==='active'?s.active:!s.active))));
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [editTarget, setEditTarget] = useState<Studio | null>(null);
+  const [config,setConfig]=useState<StudioConfig>(defaultStudioConfig);
+  const [campaignStudio,setCampaignStudio]=useState<Studio|null>(null);
+  const [saving,setSaving]=useState(false);
   const [formData, setFormData] = useState({
     id: '',
     name: '',
@@ -86,12 +95,14 @@ export default function StudiosPage() {
 
   const openCreate = () => {
     resetForm();
+    setConfig(defaultStudioConfig());
     const maxOrder = studios.reduce((m, s) => Math.max(m, s.sortOrder), 0);
     setFormData((f) => ({ ...f, sortOrder: maxOrder + 1 }));
     setShowCreateModal(true);
   };
 
   const openEdit = (studio: Studio) => {
+    setConfig(studio.config??defaultStudioConfig());
     setFormData({
       id: studio.id,
       name: studio.name,
@@ -114,13 +125,16 @@ export default function StudiosPage() {
   const handleCreate = async () => {
     setError(null);
     setSuccess(null);
+    if(saving)return;setSaving(true);
     const res = await createStudio({
+      config,
       name: formData.name,
       openHour: formData.openHour,
       closeHour: formData.closeHour,
       dates24h: parseDates(formData.dates24h),
       allowedHostIds: formData.allowedHostIds.length > 0 ? formData.allowedHostIds : null,
     });
+    setSaving(false);
     if (res.ok) {
       setSuccess(`Studio ${formData.name} berhasil dibuat.`);
       setShowCreateModal(false);
@@ -134,7 +148,9 @@ export default function StudiosPage() {
     if (!editTarget) return;
     setError(null);
     setSuccess(null);
+    if(saving)return;setSaving(true);
     const res = await updateStudio(editTarget.id, {
+      config,
       name: formData.name,
       openHour: formData.openHour,
       closeHour: formData.closeHour,
@@ -143,6 +159,7 @@ export default function StudiosPage() {
       active: formData.active,
       order: formData.sortOrder,
     });
+    setSaving(false);
     if (res.ok) {
       setSuccess(`Studio ${formData.name} berhasil diperbarui.`);
       setEditTarget(null);
@@ -173,10 +190,11 @@ export default function StudiosPage() {
     }));
   };
 
+  const manageStudio=async(s:Studio,action:'archive'|'restore'|'delete')=>{if(saving)return;let confirmation:string|null=null;if(action==='delete'){confirmation=window.prompt('Hapus permanen hanya untuk studio tanpa riwayat. Ketik nama studio: '+s.name);if(confirmation===null)return;if(confirmation!==s.name){setError('Nama konfirmasi tidak cocok.');return;}}else if(!window.confirm(action==='archive'?'Arsipkan '+s.name+'? Riwayat tetap tersimpan.':'Pulihkan '+s.name+' sebagai studio nonaktif?'))return;setSaving(true);setError(null);setSuccess(null);try{const res=action==='delete'?await fetchApi('/api/studios/'+encodeURIComponent(s.id),{method:'DELETE',body:JSON.stringify({confirmation})}):await updateStudio(s.id,{action});if(!res.ok){setError(res.err);return;}setSuccess(action==='delete'?'Studio berhasil dihapus.':action==='archive'?'Studio berhasil diarsipkan.':'Studio dipulihkan sebagai nonaktif.');await refetch();}finally{setSaving(false)}};
   const isModalOpen = showCreateModal || !!editTarget;
 
   return (
-    <div className="space-y-6">
+    <div className="admin-page-stack space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-col gap-1">
           <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
@@ -220,25 +238,30 @@ export default function StudiosPage() {
         </div>
       )}
 
+      <div className="admin-metric-grid grid gap-3">
+        {[['Total studio',studios.length],['Studio aktif',studios.filter(s=>s.active).length],['Nonaktif',studios.filter(s=>!s.active&&!s.archived).length],['Diarsipkan',studios.filter(s=>s.archived).length]].map(([label,value])=><Card key={label}><CardContent className="p-4"><p className="text-xs text-muted-foreground">{label}</p><p className="mt-2 font-mono text-xl font-semibold">{loading?'--':value}</p></CardContent></Card>)}
+      </div>
       <Card>
-        <CardHeader className="flex flex-row items-center justify-between">
+        <CardHeader className="flex flex-wrap items-center justify-between gap-3">
           <CardTitle>Daftar Studio</CardTitle>
-          <Badge variant="secondary">{studios.length} studio</Badge>
+          <Badge variant="secondary">{filtered.length} studio</Badge>
         </CardHeader>
         <CardContent className="p-0">
+          <div className="flex flex-wrap gap-2 border-b border-border p-4"><Input aria-label="Cari studio" placeholder="Cari studio" value={search} onChange={e=>setSearch(e.target.value)} className="w-full sm:w-64" /><select aria-label="Filter studio" value={studioStatus} onChange={e=>setStudioStatus(e.target.value)} className="h-10 rounded-lg border border-input bg-background px-3 text-sm"><option value="all">Semua studio</option><option value="active">Aktif</option><option value="inactive">Nonaktif</option><option value="archived">Diarsipkan</option></select><span className="self-center text-xs text-muted-foreground">Klik nama untuk melihat detail.</span></div>
           <div className="overflow-x-auto">
             <StudioTable
-              studios={studios}
+              studios={filtered}
               loading={loading}
-              onEdit={openEdit}
+              onEdit={openEdit} onManage={manageStudio} onCampaign={setCampaignStudio} busy={saving}
             />
           </div>
         </CardContent>
       </Card>
 
+      {campaignStudio&&<CampaignEditor studio={campaignStudio} onClose={()=>setCampaignStudio(null)} onSaved={refetch}/>}
       {isModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs" role="dialog" aria-modal="true">
-          <Card className="max-h-[90vh] w-full max-w-lg overflow-y-auto shadow-2xl">
+          <Card className="max-h-[90vh] w-full max-w-3xl overflow-y-auto shadow-2xl">
             <CardHeader className="flex flex-row items-center justify-between border-b border-border pb-4">
               <CardTitle>{editTarget ? 'Ubah Studio' : 'Tambah Studio Baru'}</CardTitle>
               <button
@@ -324,6 +347,8 @@ export default function StudiosPage() {
                 </div>
               </div>
 
+              <StudioRulesEditor config={config} onChange={setConfig} hosts={hosts} open={formData.openHour} close={formData.closeHour} allowed={formData.allowedHostIds}/>
+              {error&&<p role="alert" className="text-sm text-destructive">{error}</p>}
               {editTarget && (
                 <label className="flex items-center gap-2 text-sm font-medium text-foreground">
                   <input
@@ -347,7 +372,7 @@ export default function StudiosPage() {
                 >
                   Batal
                 </Button>
-                <Button type="button" onClick={editTarget ? handleEdit : handleCreate}>
+                <Button type="button" disabled={saving} onClick={editTarget ? handleEdit : handleCreate}>
                   Simpan
                 </Button>
               </div>

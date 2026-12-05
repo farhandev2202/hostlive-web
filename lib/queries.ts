@@ -1,5 +1,6 @@
 import type { RowDataPacket } from 'mysql2/promise';
 import { query } from './db';
+import { ensureStudioConfig } from './studio-config-db';
 import { mapHost, mapSession, mapStudio } from './mappers';
 import type { Host, Session, Studio } from './types';
 
@@ -30,13 +31,15 @@ export async function loadRunningSessions(): Promise<Session[]> {
 }
 
 export async function loadStudio(id: string): Promise<Studio | null> {
+  await ensureStudioConfig();
   const rows = await query<RowDataPacket>('SELECT * FROM studios WHERE id = ? LIMIT 1', [id]);
   return rows.length ? mapStudio(rows[0]) : null;
 }
 
 export async function loadStudios(includeInactive = false): Promise<Studio[]> {
+  await ensureStudioConfig();
   const rows = await query<RowDataPacket>(
-    `SELECT * FROM studios ${includeInactive ? '' : 'WHERE active = 1'} ORDER BY sort_order ASC`,
+    `SELECT * FROM studios ${includeInactive ? '' : 'WHERE active = 1 AND archived = 0'} ORDER BY sort_order ASC`,
   );
   return rows.map(mapStudio);
 }

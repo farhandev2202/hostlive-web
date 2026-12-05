@@ -1,0 +1,30 @@
+# Hostlive safe deployment (release candidate)
+
+This is a local deployment scaffold, not a VPS installation. Do not run the apply path until the real VPS has been audited, a disposable database restore has succeeded, the production build has been tested, and the approved Git commit has been pushed.
+
+## Bootstrap / prerequisites
+- Linux, Node 22, npm, Git SSH read access, PM2, curl, flock, realpath, MySQL 8.x CLI.
+- Release root /opt/hostlive (or HOSTLIVE_RELEASE_ROOT): releases/, shared/, current symlink to a verified working release. Existing /opt/hostlive-dashboard needs an explicit migration to this layout; no automatic move.
+- shared/.env.local: actual VPS DB settings, BACKUP_KEY, an absolute persistent BACKUP_DIR outside releases, BACKUP_PUBLIC_ORIGIN, other server settings. Retain the same key. Never commit the env, backups or OAuth secrets.
+- PM2 app name hostlive; release ecosystem config must honor HOSTLIVE_APP_DIR. Use a restricted database account and separate migration/backup privileges when feasible.
+- Put the site into maintenance externally (Nginx / operator), stop other writers and pause the independent backup worker. Do not finalize or deploy with open sessions. Backups do not protect against arbitrary concurrent DDL.
+
+## Commands
+Default deploy.sh only prints the plan. Review the script and run from a trusted, approved checkout.
+```bash
+bash deploy.sh
+node --env-file=.env.local --import tsx scripts/migrate-hostlive.ts
+# after completing prerequisites, with an approved full 40-character commit SHA:
+HOSTLIVE_MAINTENANCE=1 HOSTLIVE_CONFIRM_DB=hostlive bash deploy.sh --apply <approved-sha>
+```
+The script builds in a new release, verifies the database identity, stops the previous app, creates and verifies a fresh encrypted backup, runs additive migration, starts PM2 and checks /api/health. A failed activation attempts the previous application release, NOT database restore. Retain all releases and backups until manually reviewed. If a migration partially fails, review the schema before restarting; MySQL DDL is not transactional. The previous app must be compatible with the additive migration.
+
+## After deployment
+- Verify correct release, authenticated login, campaign schedule, import preview, host access, reconciliation and reports before ending maintenance.
+- Re-enable the worker; cron path should use /opt/hostlive/current and BACKUP_DIR outside releases. See BACKUP.md for Drive setup and restore.
+- Rollback app only: in maintenance, choose a verified compatible previous release, start/reload its ecosystem config with HOSTLIVE_APP_DIR set to that release, health check, atomically switch current, pm2 save. Never restore over the active database automatically. Recovery is into a separate database only.
+- The migration tool is read-only by default; --apply needs explicit maintenance/DB confirmation. It creates a verified snapshot before additive DDL. Legacy core columns must already be present; if not, stop and plan migration separately.
+- No seed, database reset, drop table, or automated deletion is part of deployment.
+
+## Remaining release gates
+Full multi-SKU operational migration, old order relinking workflow, full report semantics, end-to-end simulated import and backup/campaign transitions, benchmark and actual VPS-specific integration are pending. Do not treat the scaffold as production certification.

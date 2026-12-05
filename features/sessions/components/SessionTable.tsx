@@ -1,5 +1,7 @@
 "use client";
 
+import Link from 'next/link';
+import { hhmm } from '@/lib/time';
 import { Edit3 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -48,9 +50,9 @@ export function SessionTable({
   return (
     <>
       {/* Mobile & Tablet Card Grid (< lg) */}
-      <div className="grid grid-cols-1 divide-y divide-border sm:grid-cols-2 sm:gap-3 sm:divide-y-0 sm:p-4 md:grid-cols-1 lg:hidden">
+      <div className="grid grid-cols-1 divide-y divide-border sm:grid-cols-2 sm:gap-3 sm:divide-y-0 sm:p-4 lg:hidden">
         {sessions.map((s) => {
-          const canCheck = showCheckbox && s.status === 'selesai' && !s.coverOf;
+          const canCheck = showCheckbox && s.status === 'selesai' && !s.coverOf && !s.verified;
           return (
             <div key={s.id} className="space-y-2.5 px-4 py-3.5 sm:rounded-lg sm:border sm:border-border sm:p-4">
               <div className="flex items-start justify-between gap-2">
@@ -69,12 +71,12 @@ export function SessionTable({
                     </label>
                   )}
                   <div>
-                    <div className="font-semibold text-foreground">{s.hostName}</div>
+                    <Link className="font-semibold text-foreground hover:underline" href={"/dashboard/hosts/"+encodeURIComponent(s.hostId)}>{s.hostName}</Link>
                     {s.coverOf && (
                       <div className="text-xs text-muted-foreground">backup {s.coversHostName}</div>
                     )}
                     <div className="mt-0.5 text-xs text-muted-foreground">
-                      {s.studioName} · <span className="font-mono">{s.date}</span> ({Math.floor(s.slotStart / 60)}:00–{Math.floor(s.slotEnd / 60)}:00)
+                      {s.studioName} · <span className="font-mono">{s.date}</span> ({hhmm(s.slotStart)}–{hhmm(s.slotEnd)})
                     </div>
                   </div>
                 </div>
@@ -107,7 +109,7 @@ export function SessionTable({
                   {s.verified ? (
                     <Badge variant="success">Terverifikasi</Badge>
                   ) : (
-                    <Badge variant="secondary">Belum</Badge>
+                    <Badge variant="secondary">{s.coverOf || s.status!=="selesai" ? "-" : "Belum"}</Badge>
                   )}
                 </div>
                 <span className="font-mono text-sm font-semibold text-foreground">
@@ -132,6 +134,8 @@ export function SessionTable({
                       name="selectAll"
                       type="checkbox"
                       aria-label="Pilih semua sesi"
+                      checked={sessions.some(s=>s.status==="selesai"&&!s.coverOf&&!s.verified) && sessions.filter(s=>s.status==="selesai"&&!s.coverOf&&!s.verified).every(s=>selectedIds?.has(s.id))}
+                      disabled={!sessions.some(s=>s.status==="selesai"&&!s.coverOf&&!s.verified)}
                       onChange={(e) => onSelectAll?.(e.target.checked)}
                       className="h-4 w-4 rounded border-input text-primary focus:ring-ring"
                     />
@@ -153,7 +157,7 @@ export function SessionTable({
               <tr key={s.id} className="transition-colors hover:bg-muted/30">
                 {showCheckbox && (
                   <td className="px-2 py-3.5 xl:px-4">
-                    {s.status === 'selesai' && !s.coverOf && (
+                    {s.status === 'selesai' && !s.coverOf && !s.verified && (
                       <label className="-m-1.5 flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg hover:bg-muted">
                         <input
                           id={`d-select-${s.id}`}
@@ -170,16 +174,16 @@ export function SessionTable({
                 )}
                 <td className="whitespace-nowrap px-3 py-3.5 font-mono text-muted-foreground xl:px-6">{s.date}</td>
                 <td className="px-3 py-3.5 xl:px-6">
-                  <div className="font-medium text-foreground">{s.hostName}</div>
+                  <Link className="font-medium text-foreground hover:underline" href={"/dashboard/hosts/"+encodeURIComponent(s.hostId)}>{s.hostName}</Link>
                   {s.coverOf && (
                     <div className="text-xs text-muted-foreground">
                       backup {s.coversHostName}
                     </div>
                   )}
                 </td>
-                <td className="px-3 py-3.5 text-muted-foreground xl:px-6">{s.studioName}</td>
+                <td className="px-3 py-3.5 text-muted-foreground xl:px-6"><Link className="hover:underline" href={"/dashboard/studios/"+encodeURIComponent(s.studioId)}>{s.studioName}</Link></td>
                 <td className="whitespace-nowrap px-3 py-3.5 font-mono text-muted-foreground xl:px-6">
-                  {Math.floor(s.slotStart / 60)}:00 - {Math.floor(s.slotEnd / 60)}:00
+                  {hhmm(s.slotStart)} - {hhmm(s.slotEnd)}
                 </td>
                 <td className="px-3 py-3.5 xl:px-6">
                   <div className="flex flex-col items-start gap-1">
@@ -199,7 +203,7 @@ export function SessionTable({
                       {s.verified ? (
                         <Badge variant="success">Terverifikasi</Badge>
                       ) : (
-                        <Badge variant="secondary">Belum</Badge>
+                        <Badge variant="secondary">{s.coverOf || s.status!=="selesai" ? "-" : "Belum"}</Badge>
                       )}
                     </span>
                   </div>
@@ -211,7 +215,7 @@ export function SessionTable({
                   {s.verified ? (
                     <Badge variant="success">Terverifikasi</Badge>
                   ) : (
-                    <Badge variant="secondary">Belum</Badge>
+                    <Badge variant="secondary">{s.coverOf || s.status!=="selesai" ? "-" : "Belum"}</Badge>
                   )}
                 </td>
                 <td className="px-3 py-3.5 text-right xl:px-6">

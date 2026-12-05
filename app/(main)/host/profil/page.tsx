@@ -6,6 +6,7 @@ import { Home, ChevronRight, Lock, CheckCircle2, AlertCircle, Loader2 } from 'lu
 import { useAuth } from '@/components/providers/AuthProvider';
 import { updateHost } from '@/lib/api-service';
 import { useRouter } from 'next/navigation';
+import { AvatarEditor } from '@/components/HostAvatar';
 import { ProfileForm } from '@/features/host-profile/components/ProfileForm';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -79,7 +80,7 @@ export default function ProfilPage() {
     <div className="space-y-6">
       <div className="flex flex-col gap-1">
         <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
-          <Link href="/host" aria-label="Sesi Live" className="-m-1 rounded p-1 hover:text-foreground">
+          <Link href="/host" aria-label="Beranda" className="-m-1 rounded p-1 hover:text-foreground">
             <Home className="h-3.5 w-3.5" />
           </Link>
           <ChevronRight className="h-3.5 w-3.5" />
@@ -89,6 +90,7 @@ export default function ProfilPage() {
         <p className="text-sm text-muted-foreground">Kelola informasi nama tampilan dan keamanan password akun Anda.</p>
       </div>
 
+      <AvatarEditor/>
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <ProfileForm
           initialName={user.name}

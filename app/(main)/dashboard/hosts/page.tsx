@@ -30,7 +30,11 @@ export default function HostsPage() {
   const { user, loading: authLoading } = useAuth();
   const router = useRouter();
   const { hosts, loading, error: fetchError, refetch } = useHosts();
-  const hostsPager = usePagination(hosts, 10);
+  const [search, setSearch] = useState('');
+  const [accountStatus, setAccountStatus] = useState('all');
+  const filtered = hosts.filter(h => [h.name,h.username,h.email].some(v => (v || '').toLowerCase().includes(search.trim().toLowerCase())) && (accountStatus === 'all' || (accountStatus === 'active' ? h.active && !h.archived : accountStatus === 'inactive' ? !h.active && !h.archived : accountStatus === 'archived' ? h.archived : h.role === accountStatus)));
+  const hostsPager = usePagination(filtered, 10);
+  useEffect(() => { hostsPager.setPage(1); }, [search, accountStatus]);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -129,7 +133,7 @@ export default function HostsPage() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="admin-page-stack space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-col gap-1">
           <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
@@ -173,12 +177,16 @@ export default function HostsPage() {
         </div>
       )}
 
+      <div className="admin-metric-grid grid gap-3">
+        {[['Total akun',hosts.length],['Host aktif',hosts.filter(h=>h.role==='host'&&h.active&&!h.archived).length],['Admin',hosts.filter(h=>h.role==='admin'&&!h.archived).length],['Nonaktif / arsip',hosts.filter(h=>!h.active||h.archived).length]].map(([label,value])=><Card key={label}><CardContent className="p-4"><p className="text-xs text-muted-foreground">{label}</p><p className="mt-2 font-mono text-xl font-semibold">{loading?'--':value}</p></CardContent></Card>)}
+      </div>
       <Card>
-        <CardHeader className="flex flex-row items-center justify-between">
+        <CardHeader className="flex flex-wrap items-center justify-between gap-3">
           <CardTitle>Daftar Host</CardTitle>
-          <Badge variant="secondary">{hosts.length} akun</Badge>
+          <Badge variant="secondary">{filtered.length} akun</Badge>
         </CardHeader>
         <CardContent className="p-0">
+          <div className="flex flex-wrap gap-2 border-b border-border p-4"><Input aria-label="Cari akun" placeholder="Cari nama, username, email" value={search} onChange={e=>setSearch(e.target.value)} className="w-full sm:w-72" /><select aria-label="Filter akun" value={accountStatus} onChange={e=>setAccountStatus(e.target.value)} className="h-10 rounded-lg border border-input bg-background px-3 text-sm"><option value="all">Semua akun</option><option value="active">Aktif</option><option value="inactive">Nonaktif</option><option value="archived">Arsip</option><option value="host">Host</option><option value="admin">Admin</option></select><span className="self-center text-xs text-muted-foreground">Klik nama untuk melihat detail.</span></div>
           <div className="overflow-x-auto">
             <HostTable
               hosts={hostsPager.pagedItems}

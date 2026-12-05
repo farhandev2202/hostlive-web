@@ -1,4 +1,8 @@
+import type { StudioConfig } from '@/lib/studio-config';
 export interface Studio {
+  archived?: boolean;
+  campaigns?: import('@/lib/campaign').Campaign[];
+  config?: StudioConfig;
   id: string;
   name: string;
   sortOrder: number;

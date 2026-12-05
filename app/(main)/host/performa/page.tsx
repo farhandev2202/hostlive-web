@@ -76,16 +76,16 @@ export default function PerformaPage() {
   const sessionsPager = usePagination(filteredSessions, 10);
 
   const avgGmv = useMemo(() => {
-    if (filteredSessions.length === 0) return 0;
-    const total = filteredSessions.reduce((sum, s) => sum + (s.gmv || 0), 0);
-    return Math.round(total / filteredSessions.length);
+    const main=filteredSessions.filter(s=>!s.coverOf);
+    if (!main.length) return 0;
+    return Math.round(main.reduce((sum,s)=>sum+(s.gmv||0),0)/main.length);
   }, [filteredSessions]);
 
   const gapSummary = useMemo(() => {
     const forThisMonth = adjustments.filter((a) => a.orderMonth === currentMonth);
     const detectedInThisMonth = adjustments.filter((a) => a.detectedMonth === currentMonth);
     const totalGapThisMonth = forThisMonth.reduce((sum, a) => sum + a.gapGmv, 0);
-    const currentActualGmv = sessions.reduce((sum, s) => sum + (s.gmv || 0), 0);
+    const currentActualGmv = sessions.filter(s=>!s.coverOf).reduce((sum, s) => sum + (s.gmv || 0), 0);
     const initialGmvThisMonth = currentActualGmv + totalGapThisMonth;
 
     return {
@@ -102,7 +102,7 @@ export default function PerformaPage() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-col gap-1">
           <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
-            <Link href="/host" aria-label="Sesi Live" className="-m-1 rounded p-1 hover:text-foreground">
+            <Link href="/host" aria-label="Beranda" className="-m-1 rounded p-1 hover:text-foreground">
               <Home className="h-3.5 w-3.5" />
             </Link>
             <ChevronRight className="h-3.5 w-3.5" />

@@ -1,5 +1,6 @@
 import type { Host, Session, Studio } from './types';
-import { jakartaDate, jakartaMinutes, slotStartable, slotsFor } from './time';
+import { jakartaDate, jakartaMinutes } from './time';
+import {buildStudioPlan,mayStart,backupAllowed,slotAllows,type PlannedSlot} from './studio-config';
 
 type Fail = { ok: false; status: number; err: string };
 type Pass = { ok: true };
@@ -18,6 +19,7 @@ export function validateStartSession(opts: {
   sessions: Session[];
   today: string;
   nowMin: number;
+  plan?:PlannedSlot[];
 }): Pass | Fail {
   const { host, studio, slotStart, sessions, today, nowMin } = opts;
 
@@ -26,20 +28,20 @@ export function validateStartSession(opts: {
   if (studio.allowedHostIds !== null && !studio.allowedHostIds.includes(host.id))
     return deny('Anda tidak ditugaskan di studio ini.');
 
-  const slots = slotsFor(studio, today, nowMin);
-  if (!slots.includes(slotStart) || !slotStartable(slotStart, nowMin))
-    return deny('Jam tidak tersedia. Slot bisa dimulai 10 menit sebelum jam mulai sampai slot berakhir.');
+  const slot=(opts.plan??buildStudioPlan(studio,today)).find(s=>s.start===slotStart);
+  if(!slot||!mayStart(slot,nowMin))return deny('Jam tidak tersedia. Sesi bisa dimulai 10 menit sebelum mulai sampai batas akhir.');
+  if(!slotAllows(slot,host.id))return deny('Slot ini di luar jam kerja atau giliran Anda.');
 
   if (sessions.some((s) => s.hostId === host.id && isOpen(s)))
     return deny('Masih ada sesi yang belum selesai. Selesaikan dan isi hasilnya dulu.');
 
   const busyMsg = 'Studio ini sudah dipakai host lain pada slot tersebut.';
   const busy = sessions.some(
-    (s) => s.studioId === studio.id && s.date === today && s.status === 'berjalan' && !(s.coverOf === null && runningCoverOf(sessions, s.id)),
+    (s) => s.studioId === studio.id && s.status === 'berjalan' && !(s.coverOf === null && runningCoverOf(sessions, s.id)),
   );
   if (busy) return deny(busyMsg);
 
-  const slotUsed = sessions.some((s) => !s.coverOf && s.studioId === studio.id && s.date === today && s.slotStart === slotStart);
+  const slotUsed = sessions.some((s) => !s.coverOf && s.studioId === studio.id && s.date === today && s.slotStart < slot.end && s.slotEnd > slot.start);
   if (slotUsed) return deny(busyMsg);
 
   return pass;
@@ -50,11 +52,13 @@ export function validateStartCover(opts: {
   host: Host;
   target: Session | null;
   sessions: Session[];
+  studio?:Studio|null;
 }): Pass | Fail {
   const { host, target, sessions } = opts;
   if (!host.active || host.archived) return deny('Akun host sedang dinonaktifkan. Hubungi pengelola.');
   if (!target || target.status !== 'berjalan' || target.coverOf)
     return deny('Sesi yang mau dibackup sudah tidak live. Muat ulang halaman.');
+  if(opts.studio&&(!opts.studio.active||!backupAllowed(opts.studio,host.id)))return deny('Anda tidak diizinkan menjadi backup studio ini.');
   if (target.hostId === host.id) return deny('Tidak bisa membackup sesi sendiri.');
   if (sessions.some((s) => s.hostId === host.id && isOpen(s)))
     return deny('Masih ada sesi yang belum selesai. Selesaikan dan isi hasilnya dulu.');

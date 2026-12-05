@@ -1,0 +1,17 @@
+'use client';
+import { useEffect,useState } from 'react';
+import { useAuth } from '@/components/providers/AuthProvider';
+import { Card,CardHeader,CardTitle,CardDescription,CardContent } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+
+export function HostAvatar({initials,className=''}:{initials:string;className?:string}){
+ const {user}=useAuth();const [src,setSrc]=useState('');
+ useEffect(()=>{let active=true,url='';const load=async()=>{try{const r=await fetch('/api/host/avatar',{cache:'no-store'});if(!active)return;if(!r.ok||r.status===204){setSrc('');return;}const blob=await r.blob();if(!active)return;if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(blob);setSrc(url);}catch{if(active)setSrc('')}};void load();window.addEventListener('host-avatar-updated',load);return()=>{active=false;if(url)URL.revokeObjectURL(url);window.removeEventListener('host-avatar-updated',load)}},[user?.id]);
+ return <span className={'relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-accent font-semibold '+className}>{src?<img src={src} alt="Foto profil" className="absolute inset-0 size-full object-cover"/>:initials||'HL'}</span>;
+}
+export function AvatarEditor(){
+ const {user}=useAuth();const [file,setFile]=useState<File|null>(null),[preview,setPreview]=useState(''),[busy,setBusy]=useState(false),[msg,setMsg]=useState(''),[err,setErr]=useState('');
+ useEffect(()=>{if(!file){setPreview('');return;}const url=URL.createObjectURL(file);setPreview(url);return()=>URL.revokeObjectURL(url)},[file]);
+ async function save(remove=false){if(busy||(!remove&&!file))return;setBusy(true);setMsg('');setErr('');try{const body=new FormData();if(file)body.append('photo',file);const r=await fetch('/api/host/avatar',{method:remove?'DELETE':'POST',...(remove?{}:{body})});const data=await r.json();if(!r.ok||!data.ok)throw Error(data.err||'Gagal menyimpan foto.');setFile(null);setMsg(remove?'Foto dihapus.':'Foto disimpan.');window.dispatchEvent(new Event('host-avatar-updated'));}catch(e){setErr(e instanceof Error?e.message:'Gagal menyimpan foto.')}finally{setBusy(false)}}
+ return <Card><CardHeader><CardTitle>Foto profil</CardTitle><CardDescription>JPG, PNG atau WebP maksimal 3 MB. Foto dipotong persegi dan dikompres otomatis.</CardDescription></CardHeader><CardContent className="space-y-3"><div className="flex flex-wrap items-center gap-4">{preview?<img src={preview} alt="Pratinjau foto" className="size-24 rounded-full object-cover"/>:<HostAvatar initials={user?.initials||'HL'} className="size-24 text-2xl"/>}<label className="min-w-0 flex-1 text-sm"><span className="block font-medium">Pilih foto</span><input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} className="mt-2 block w-full text-xs" onChange={e=>{const f=e.target.files?.[0];setErr('');setMsg('');if(f&&(!['image/jpeg','image/png','image/webp'].includes(f.type)||f.size>3*1024*1024)){setFile(null);setErr('Pilih JPG, PNG atau WebP maksimal 3 MB.');return;}setFile(f||null);}}/></label></div>{err&&<p role="alert" className="text-sm text-destructive">{err}</p>}{msg&&<p role="status" className="text-sm text-success">{msg}</p>}<div className="flex flex-wrap gap-2"><Button disabled={busy||!file} onClick={()=>void save()}>{busy?'Memproses...':'Simpan foto'}</Button><Button variant="outline" disabled={busy} onClick={()=>{if(confirm('Hapus foto profil?'))void save(true)}}>Hapus foto</Button></div></CardContent></Card>;
+}

@@ -11,9 +11,10 @@ export function effectiveMs(s: Session, all: Session[]): number {
   if (!s.endedAt) return 0;
   const bruto = Math.max(0, s.endedAt - s.startedAt);
   if (s.coverOf) return bruto;
-  const covered = all
-    .filter((c) => c.coverOf === s.id && c.status === 'selesai' && c.endedAt)
-    .reduce((a, c) => a + ((c.endedAt as number) - c.startedAt), 0);
+  const ranges=all.filter(c=>c.coverOf===s.id&&c.status==='selesai'&&c.endedAt!=null).map(c=>[Math.max(s.startedAt,c.startedAt),Math.min(s.endedAt!,c.endedAt!)]).filter(([a,b])=>b>a).sort((a,b)=>a[0]-b[0]);
+  let covered=0,cursor=s.startedAt;
+  for(const [start,end] of ranges){covered+=Math.max(0,end-Math.max(start,cursor));cursor=Math.max(cursor,end);}
+
   return Math.max(0, bruto - covered);
 }
 
@@ -55,7 +56,7 @@ export function dailyAggregate(sessions: Session[], hostId: string, month: strin
     arr.push(s);
     byDate.set(s.date, arr);
   }
-  return [...byDate.keys()].sort().reverse().map((date) => ({ date, agg: aggregate(sessions, date, date) }));
+  return [...byDate.keys()].sort().reverse().map((date) => ({ date, agg: aggregate(sessions, date, date, hostId) }));
 }
 
 /** Leaderboard backup: 5 teratas per kategori, urut jumlah turun lalu nama. */

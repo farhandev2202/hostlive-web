@@ -1,9 +1,12 @@
 import type { RowDataPacket } from 'mysql2/promise';
 import { requireAdmin, ok, fail } from '@/lib/http';
 import { getPool } from '@/lib/db';
+import { ensureFinanceTables,upsertFinanceOrders } from '@/lib/finance-import';
 import { loadStudio } from '@/lib/queries';
 import { jakartaMonth } from '@/lib/time';
 import { isValidId } from '@/lib/validate';
+import { backupBeforeImport } from '@/lib/backup-engine';
+import {withLiveMutation} from '@/lib/live-mutation';
 import { writeAudit } from '@/lib/audit';
 import { analyzeImportForStudio, ensureTiktokOrdersTable } from '@/lib/tiktok-import';
 
@@ -23,8 +26,9 @@ export async function POST(req: Request) {
     const allowOverwriteVerified = form.get('allowOverwriteVerified') === 'true';
     const file = form.get('file');
 
-    if (!isValidId(studioId)) return fail('Studio tidak valid.', 400);
-    const studio = await loadStudio(studioId);
+    const financeOnly=studioId==="finance-only";
+    if (!financeOnly&&!isValidId(studioId)) return fail('Studio tidak valid.', 400);
+    const studio = financeOnly?{id:studioId,name:"Keuangan saja"}:await loadStudio(studioId);
     if (!studio) return fail('Studio tidak ditemukan.', 404);
 
     if (!(file instanceof File)) return fail('File Excel (.xlsx) wajib diunggah.', 400);
@@ -36,9 +40,13 @@ export async function POST(req: Request) {
     }
 
     const buffer = Buffer.from(await file.arrayBuffer());
+    return await withLiveMutation(async()=>{
     const analysis = await analyzeImportForStudio(studioId, buffer, allowOverwriteVerified);
+    if(analysis.sessions.some(s=>s.skippedVerified))return fail("Import menyentuh sesi terverifikasi. Periksa preview dan izinkan koreksi secara eksplisit.",409);
 
     await ensureTiktokOrdersTable();
+    await ensureFinanceTables();
+    await backupBeforeImport();
 
     const now = Date.now();
     const currentMonth = jakartaMonth();
@@ -50,12 +58,16 @@ export async function POST(req: Request) {
 
     try {
       await conn.beginTransaction();
+      if(!financeOnly){const [st]=await conn.query<RowDataPacket[]>("SELECT id FROM studios WHERE id=? FOR UPDATE",[studioId]);if(!st.length)throw Error("Studio tidak ditemukan.");
+      const months=[...new Set([...analysis.orders.map(o=>o.orderDate.slice(0,7)),...analysis.sessions.map(s=>s.date.slice(0,7))])];
+      if(months.length){const [locked]=await conn.query<RowDataPacket[]>("SELECT month FROM month_report_status WHERE status='final' AND month IN ("+months.map(()=>"?").join(",")+") FOR UPDATE",months);if(locked.length)throw Error("Import operasional diblokir: laporan bulan "+locked.map(x=>x.month).join(", ")+" telah final.");}}
 
       // Preload existing orders untuk mendeteksi perubahan status/gap lintas bulan
       const orderIds = analysis.orders.map((o) => o.orderId);
       const existingMap = new Map<
         string,
         {
+          studioId: string;
           sessionId: string | null;
           orderDate: string;
           paymentStatus: string;
@@ -69,13 +81,14 @@ export async function POST(req: Request) {
           const slice = orderIds.slice(i, i + chunkSize);
           const ph = slice.map(() => '?').join(',');
           const [exRows] = await conn.query<RowDataPacket[]>(
-            `SELECT order_id, session_id, order_date, payment_status, gmv, commission
+            `SELECT order_id, studio_id, session_id, order_date, payment_status, gmv, commission
              FROM tiktok_orders
-             WHERE order_id IN (${ph})`,
+             WHERE order_id IN (${ph}) FOR UPDATE`,
             slice,
           );
           for (const row of exRows) {
             existingMap.set(String(row.order_id), {
+              studioId: String(row.studio_id),
               sessionId: row.session_id ? String(row.session_id) : null,
               orderDate: String(row.order_date),
               paymentStatus: String(row.payment_status),
@@ -86,6 +99,8 @@ export async function POST(req: Request) {
         }
       }
 
+      for(const o of analysis.orders){const prev=existingMap.get(o.orderId);if(prev&&prev.orderDate!==o.orderDate)throw Error("Tanggal order "+o.orderId+" berubah. Perlu review admin.");if(prev&&prev.studioId!==studioId)throw Error("Konflik studio untuk order "+o.orderId+". Import dihentikan; periksa sumber Excel.");if(prev?.sessionId&&prev.sessionId!==o.sessionId)throw Error("Mapping order "+o.orderId+" berbeda dari riwayat. Perlu review admin sebelum import ulang.");}
+      await upsertFinanceOrders(conn,analysis.financeOrders,now);
       // Map session_id -> host_id untuk catatan adjustment per host
       const sessionHostMap = new Map<string, string>();
       for (const s of analysis.sessions) {
@@ -161,8 +176,7 @@ export async function POST(req: Request) {
              payment_status, raw_gmv, gmv, commission, commission_source, qty, returned_qty, imported_at)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON DUPLICATE KEY UPDATE
-             studio_id = VALUES(studio_id),
-             session_id = COALESCE(VALUES(session_id), session_id),
+             session_id = VALUES(session_id),
              order_at = VALUES(order_at),
              order_date = VALUES(order_date),
              slot_start = VALUES(slot_start),
@@ -228,12 +242,9 @@ export async function POST(req: Request) {
           `UPDATE sessions
            SET gmv = ?,
                commission = ?,
-               closings = ?,
-               viewers = COALESCE(viewers, 0),
-               status = 'selesai',
-               ended_at = COALESCE(ended_at, ?)
+               closings = ?
            WHERE id = ? AND cover_of IS NULL`,
-          [totalGmv, totalComm, totalClosings, now, s.sessionId],
+          [totalGmv, totalComm, totalClosings, s.sessionId],
         );
         updatedSessions++;
       }
@@ -268,6 +279,7 @@ export async function POST(req: Request) {
       skippedLiveCount,
       recordedAdjustments,
       stats: analysis.stats,
+    });
     });
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'Gagal memproses import Excel.';

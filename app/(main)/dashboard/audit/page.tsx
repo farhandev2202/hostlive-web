@@ -48,7 +48,7 @@ export default function AuditPage() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="admin-page-stack space-y-6">
       <div className="flex flex-col gap-1">
         <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
           <Link href="/dashboard" aria-label="Dashboard" className="-m-1 rounded p-1 hover:text-foreground">
@@ -79,7 +79,7 @@ export default function AuditPage() {
           <CardTitle>Filter Audit</CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <div className="space-y-1.5">
               <label htmlFor="a-type" className="text-sm font-medium text-foreground">Tipe Entitas</label>
               <select

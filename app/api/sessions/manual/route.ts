@@ -5,6 +5,7 @@ import { requireAdmin, ok, fail, readJson } from '@/lib/http';
 import { loadSessionById } from '@/lib/queries';
 import { isValidDate } from '@/lib/time';
 import { isValidId, parseCount, parseNote } from '@/lib/validate';
+import {withLiveMutation} from '@/lib/live-mutation';
 import { writeAudit } from '@/lib/audit';
 
 export const runtime = 'nodejs';
@@ -40,13 +41,15 @@ export async function POST(req: Request) {
   if (slotStart === null || slotEnd === null) return fail('Jam mulai/selesai tidak valid (HH:MM).', 400);
   if (slotEnd <= slotStart) return fail('Jam selesai harus lebih besar dari jam mulai.', 400);
 
+  return withLiveMutation(async()=>{
+  const locked=await query<RowDataPacket>("SELECT month FROM month_report_status WHERE month=? AND status='final'",[date.slice(0,7)]);if(locked.length)return fail('Laporan bulan telah final.',409);
   const hostRows = await query<RowDataPacket>(
     'SELECT id, name, initials, role, active, archived FROM hosts WHERE id = ? LIMIT 1',
     [hostId],
   );
   const host = hostRows[0];
   if (!host) return fail('Host tidak ditemukan.', 404);
-  if (host.archived || !host.active) return fail('Host tidak aktif/arsip.', 400);
+  if (host.role!=='host'||host.archived || !host.active) return fail('Host tidak aktif/arsip.', 400);
 
   const studioRows = await query<RowDataPacket>(
     'SELECT id, name, active FROM studios WHERE id = ? LIMIT 1',
@@ -54,6 +57,7 @@ export async function POST(req: Request) {
   );
   const studio = studioRows[0];
   if (!studio) return fail('Studio tidak ditemukan.', 404);
+  if(!studio.active)return fail('Studio tidak aktif.',409);
 
   const openRows = await query<RowDataPacket>(
     "SELECT id FROM sessions WHERE host_id = ? AND status IN ('berjalan','menunggu_hasil') LIMIT 1",
@@ -152,4 +156,5 @@ export async function POST(req: Request) {
   });
 
   return ok({ session: await loadSessionById(id) });
+  });
 }

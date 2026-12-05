@@ -3,7 +3,7 @@ import { requireAdmin, ok, fail, readJson } from '@/lib/http';
 import { getPool, query } from '@/lib/db';
 import { jakartaMonth, isValidMonth } from '@/lib/time';
 import { isValidId } from '@/lib/validate';
-import { writeAudit } from '@/lib/audit';
+import {withLiveMutation} from '@/lib/live-mutation';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -105,12 +105,14 @@ export async function PATCH(req: Request) {
   if (!orderId) return fail('Order ID wajib diisi.', 400);
   if (!isValidId(sessionId)) return fail('Sesi tujuan tidak valid.', 400);
 
+  const reason=String(body.reason??'').trim();if(reason.length<5||reason.length>300)return fail('Alasan review wajib 5-300 karakter.',400);
+  return withLiveMutation(async()=>{
   const conn = await getPool().getConnection();
   try {
     await conn.beginTransaction();
 
     const [orderRows] = await conn.query<RowDataPacket[]>(
-      'SELECT order_id, studio_id, session_id, gmv, payment_status FROM tiktok_orders WHERE order_id = ? LIMIT 1',
+      'SELECT order_id, studio_id, session_id, order_date, order_at, gmv, payment_status FROM tiktok_orders WHERE order_id = ? LIMIT 1 FOR UPDATE',
       [orderId],
     );
     if (!orderRows.length) {
@@ -119,13 +121,17 @@ export async function PATCH(req: Request) {
     }
 
     const [sessRows] = await conn.query<RowDataPacket[]>(
-      'SELECT id, host_name, studio_id, date, status, verified, cover_of FROM sessions WHERE id = ? LIMIT 1',
+      'SELECT id, host_name, studio_id, date, started_at, ended_at, status, verified, cover_of FROM sessions WHERE id = ? LIMIT 1 FOR UPDATE',
       [sessionId],
     );
     if (!sessRows.length || sessRows[0].cover_of !== null) {
       await conn.rollback();
       return fail('Sesi utama tidak ditemukan.', 404);
     }
+    const order=orderRows[0],session=sessRows[0];
+    if(order.session_id!==null||order.studio_id!==session.studio_id||session.verified||session.status!=='selesai'||session.ended_at===null){await conn.rollback();return fail('Hanya order belum teratribusi ke sesi selesai, belum terverifikasi, di studio yang sama.',409);}
+    if(order.order_date!==session.date&&!(Number(order.order_at)>=Number(session.started_at)&&Number(order.order_at)<Number(session.ended_at))){await conn.rollback();return fail('Tanggal order berbeda dan tidak berada dalam rentang aktual sesi.',409);}
+    const [finals]=await conn.query<RowDataPacket[]>("SELECT month FROM month_report_status WHERE status='final' AND month IN (?,?) FOR UPDATE",[String(order.order_date).slice(0,7),String(session.date).slice(0,7)]);if(finals.length){await conn.rollback();return fail('Laporan bulan telah final. Buka kembali sebelum koreksi.',409);}
     if (sessRows[0].status === 'berjalan') {
       await conn.rollback();
       return fail('Tidak bisa assign ke sesi yang masih berjalan.', 409);
@@ -162,16 +168,10 @@ export async function PATCH(req: Request) {
       ],
     );
 
+    await conn.execute('INSERT INTO audit_log (at,actor_id,actor_name,action,entity_type,entity_id,summary,before_json,after_json) VALUES (?,?,?,?,?,?,?,?,?)',[Date.now(),r.user.id,r.user.name,'session.assignOrder','session',sessionId,'Review order '+orderId,JSON.stringify({sessionId:null}),JSON.stringify({orderId,sessionId,reason})]);
     await conn.commit();
 
-    await writeAudit({
-      actor: r.user,
-      action: 'session.assignOrder',
-      entityType: 'session',
-      entityId: sessionId,
-      summary: `Assign order luar jam ${orderId} ke sesi ${sessRows[0].host_name} (${sessRows[0].date})`,
-      after: { orderId, sessionId },
-    });
+
 
     return ok({ orderId, sessionId });
   } catch (err) {
@@ -181,4 +181,5 @@ export async function PATCH(req: Request) {
   } finally {
     conn.release();
   }
+  });
 }

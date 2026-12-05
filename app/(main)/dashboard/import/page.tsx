@@ -58,6 +58,7 @@ interface PreviewResponse {
   studio: { id: string; name: string };
   stats: {
     totalRows: number;
+    financeRows:number;videoRows:number;otherRows:number;
     liveRows: number;
     nonLiveRows: number;
     validLiveRows: number;
@@ -173,7 +174,7 @@ export default function ImportExcelPage() {
         setError(data.err || 'Gagal menyimpan hasil import.');
         toast.error(data.err || 'Gagal menyimpan import');
       } else {
-        const msg = `Berhasil memperbarui ${data.updatedSessions} sesi (${data.stats.matchedOrders} order cocok).`;
+        const msg = `Berhasil menyimpan ${data.stats.financeRows} baris keuangan dan memperbarui ${data.updatedSessions} sesi.`;
         setSuccessMsg(msg);
         toast.success(msg);
         setPreview(null);
@@ -186,7 +187,8 @@ export default function ImportExcelPage() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="admin-page-stack space-y-6">
+      <div className="flex flex-wrap gap-2"><Link href="/dashboard/import-history" className="rounded-lg border border-border bg-card px-3 py-2 text-sm font-medium hover:bg-accent">Riwayat import</Link><Link href="/dashboard/orders" className="rounded-lg border border-border bg-card px-3 py-2 text-sm font-medium hover:bg-accent">Transaksi TikTok</Link><Link href="/dashboard/tms" className="rounded-lg border border-border bg-card px-3 py-2 text-sm font-medium hover:bg-accent">Data TMS</Link></div>
       <div className="flex flex-col gap-1">
         <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
           <Link href="/dashboard" aria-label="Dashboard" className="-m-1 rounded p-1 hover:text-foreground">
@@ -196,6 +198,7 @@ export default function ImportExcelPage() {
           <span className="font-medium text-foreground">Import Excel TikTok</span>
         </div>
         <h1 className="text-[26px] font-semibold leading-tight tracking-tight text-foreground">Import Excel Affiliate TikTok</h1>
+        <p className="text-sm text-muted-foreground">LIVE masuk sesi studio terpilih; seluruh jenis konten masuk Keuangan. Video dan Showcase tidak dikaitkan ke sesi.</p>
         <p className="text-sm text-muted-foreground">
           Unggah file ekspor pesanan TikTok Affiliate per studio untuk menghitung GMV, komisi, dan closing per jam secara otomatis.
         </p>
@@ -215,8 +218,8 @@ export default function ImportExcelPage() {
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <Card className="lg:col-span-2">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
+        <Card className="xl:col-span-2">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <FileSpreadsheet className="h-5 w-5 text-primary" />
@@ -231,7 +234,7 @@ export default function ImportExcelPage() {
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div className="space-y-1.5">
                   <label htmlFor="imp-studio" className="text-sm font-medium text-foreground">
-                    Studio Tujuan
+                    Tujuan Import
                   </label>
                   <select
                     id="imp-studio"
@@ -243,7 +246,8 @@ export default function ImportExcelPage() {
                     }}
                     className="flex h-10 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
                   >
-                    <option value="">-- Pilih Studio --</option>
+                    <option value="">-- Pilih tujuan --</option>
+                    <option value="finance-only">Keuangan saja (tanpa mengubah sesi)</option>
                     {studios.map((s) => (
                       <option key={s.id} value={s.id}>
                         {s.name} {!s.active ? '(Nonaktif)' : ''}
@@ -274,6 +278,7 @@ export default function ImportExcelPage() {
                 <input
                   id="imp-overwrite-verified"
                   name="allowOverwriteVerified"
+                  disabled={studioId==="finance-only"}
                   type="checkbox"
                   checked={allowOverwriteVerified}
                   onChange={(e) => {
@@ -310,33 +315,36 @@ export default function ImportExcelPage() {
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-2.5 text-xs text-muted-foreground">
-            <p>• Hanya baris dengan <strong>Jenis Konten = LIVE</strong> yang dihitung (Video &amp; Showcase dilewati).</p>
+            <p>• Hanya LIVE dihitung untuk sesi host bila memilih studio. Pilih Keuangan saja jika file berisi beberapa studio atau tidak diketahui studio asalnya. Semua konten dicatat pada Keuangan.</p>
             <p>• Status <strong>Tidak memenuhi syarat</strong> dikeluarkan dari GMV, Komisi, dan Closing.</p>
             <p>• Pencocokan sesi mengacu <strong>100% pada waktu pesanan</strong> di studio yang dipilih (bukan ID Konten).</p>
             <p>• Jika status masih <em>AwaitingPayment / Dalam proses</em>, komisi memakai nilai <strong>Perkiraan Komisi + Bonus</strong>.</p>
-            <p>• Re-import file periode yang sama bersifat <strong>idempoten</strong> (anti-duplikasi berdasarkan ID pesanan).</p>
+            <p>• Re-import file periode yang sama bersifat <strong>idempoten</strong> (anti-duplikasi keuangan berdasarkan ID pesanan dan SKU).</p>
           </CardContent>
         </Card>
       </div>
 
       {preview && (
-        <div className="space-y-6">
+        <div className="admin-page-stack space-y-6">
           {preview.activeRunningInStudio > 0 && (
             <div className="flex items-center gap-3 rounded-lg border border-warning/40 bg-warning/10 px-4 py-3 text-sm text-warning-foreground" role="status">
               <AlertTriangle className="h-5 w-5 shrink-0" />
               <span>
                 Ada <strong>{preview.activeRunningInStudio}</strong> sesi yang sedang berjalan di studio{' '}
                 <strong>{preview.studio.name}</strong>. Import tetap bisa dijalankan — sesi yang sedang live
-                <strong> tidak akan diubah</strong>; order baru tetap tersimpan dan dihitung setelah sesi ditutup.
+                <strong> tidak akan diubah</strong>; order baru tetap tersimpan tanpa atribusi otomatis. Import ulang setelah sesi ditutup untuk mapping realtime.
               </span>
             </div>
           )}
 
           {/* File Stats */}
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
+          <div className="admin-metric-grid grid gap-3">
             {[
               { label: 'Total Baris', val: `${preview.stats.totalRows}` },
               { label: 'Konten LIVE', val: `${preview.stats.liveRows}` },
+                { label: 'Video', val: String(preview.stats.videoRows) },
+                { label: 'Showcase/lainnya', val: String(preview.stats.otherRows) },
+                { label: 'Baris keuangan', val: String(preview.stats.financeRows) },
               {
                 label: 'Order Valid (Target)',
                 val: `${preview.stats.validLiveRows} (${
@@ -353,8 +361,8 @@ export default function ImportExcelPage() {
                     : '0.0'
                 }%)`,
               },
-              { label: 'Cocok ke Sesi', val: `${preview.stats.matchedOrders}` },
-              { label: 'Tanpa Sesi', val: `${preview.stats.unmatchedOrders}` },
+              { label: 'Cocok Realtime', val: `${preview.stats.matchedOrders}` },
+              { label: 'Perlu Review', val: `${preview.stats.unmatchedOrders}` },
             ].map((item) => (
               <Card key={item.label}>
                 <CardContent className="p-4">
@@ -377,7 +385,7 @@ export default function ImportExcelPage() {
               <Button
                 type="button"
                 onClick={handleCommit}
-                disabled={committing || preview.sessions.length === 0}
+                disabled={committing || preview.stats.financeRows === 0}
               >
                 {committing ? (
                   <>
@@ -387,7 +395,7 @@ export default function ImportExcelPage() {
                 ) : (
                   <>
                     <CheckCircle2 className="mr-2 h-4 w-4" />
-                    Terapkan &amp; Simpan ({preview.sessions.filter((s) => !s.skippedVerified).length} sesi)
+                    Terapkan &amp; Simpan ({preview.stats.financeRows} baris keuangan)
                   </>
                 )}
               </Button>
@@ -395,7 +403,7 @@ export default function ImportExcelPage() {
             <CardContent className="p-0">
               {preview.sessions.length === 0 ? (
                 <div className="px-6 py-8 text-center text-sm text-muted-foreground">
-                  Tidak ada sesi Hostlive di studio {preview.studio.name} yang cocok dengan tanggal/jam pada file ini.
+                  {studioId==="finance-only"?"Mode Keuangan saja: tidak ada sesi yang diperbarui.":"Tidak ada sesi Hostlive yang cocok dengan tanggal/jam pada file ini."}
                 </div>
               ) : (
                 <div className="overflow-x-auto">
@@ -458,9 +466,9 @@ export default function ImportExcelPage() {
           {preview.unmatchedBuckets.length > 0 && (
             <Card>
               <CardHeader>
-                <CardTitle className="text-base">Order di Jam Tanpa Sesi ({preview.unmatchedBuckets.length} slot)</CardTitle>
+                <CardTitle className="text-base">Order Perlu Review ({preview.unmatchedBuckets.length} slot)</CardTitle>
                 <CardDescription>
-                  Order tetap disimpan ke arsip order TikTok namun tidak masuk ke performa host karena tidak ada sesi di jam tersebut.
+                  {studioId==="finance-only"?"Semua konten dicatat di Keuangan tanpa mengubah data operasional.":"Order LIVE tetap disimpan ke arsip TikTok dan seluruh konten ke Keuangan."}
                 </CardDescription>
               </CardHeader>
               <CardContent className="p-0">
