@@ -1,4 +1,4 @@
-export type Role = 'host' | 'admin' | 'owner';
+export type Role = 'host' | 'admin';
 export type SessionStatus = 'berjalan' | 'menunggu_hasil' | 'selesai';
 
 export interface Host {

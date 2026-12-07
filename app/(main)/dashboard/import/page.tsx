@@ -1,11 +1,8 @@
 "use client";
 
 import { useState, useEffect } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
-  Home,
-  ChevronRight,
   FileSpreadsheet,
   Upload,
   CheckCircle2,
@@ -17,6 +14,7 @@ import {
 import { toast } from 'sonner';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { getStudios } from '@/lib/api-service';
+import { canCommitImport, importStep } from '@/lib/import-workflow';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -94,6 +92,14 @@ export default function ImportExcelPage() {
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
+  const busy = analyzing || committing;
+  const step = importStep({ preview: !!preview, completed: !!successMsg, busy });
+  const lockedSessions = preview?.sessions.filter(session => session.skippedVerified).length ?? 0;
+  const canCommit = canCommitImport({
+    hasFile: !!file, hasDestination: !!studioId, hasPreview: !!preview,
+    financeRows: preview?.stats.financeRows ?? 0, hasLockedSession: lockedSessions > 0, busy,
+  });
+
   const previewSessionsPager = usePagination(preview?.sessions || [], 10);
   const unmatchedBucketsPager = usePagination(preview?.unmatchedBuckets || [], 10);
 
@@ -102,7 +108,7 @@ export default function ImportExcelPage() {
       router.push('/login');
       return;
     }
-    if (user && (user.role !== 'admin' && user.role !== 'owner')) {
+    if (user && (user.role !== 'admin')) {
       router.push('/host');
       return;
     }
@@ -112,24 +118,21 @@ export default function ImportExcelPage() {
     const loadStudios = async () => {
       const res = await getStudios(true);
       if (res.ok) {
-        const list = res.studios as StudioOption[];
-        setStudios(list);
-        if (list.length > 0 && !studioId) {
-          setStudioId(list[0].id);
-        }
+        setStudios(res.studios as StudioOption[]);
       }
     };
-    if ((user?.role === 'admin' || user?.role === 'owner')) loadStudios();
-  }, [user, studioId]);
+    if ((user?.role === 'admin')) loadStudios();
+  }, [user]);
 
   const handlePreview = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (busy) return;
     setError(null);
     setSuccessMsg(null);
     setPreview(null);
 
     if (!studioId) {
-      setError('Pilih studio terlebih dahulu.');
+      setError('Pilih tujuan import terlebih dahulu.');
       return;
     }
     if (!file) {
@@ -159,7 +162,7 @@ export default function ImportExcelPage() {
   };
 
   const handleCommit = async () => {
-    if (!studioId || !file || !preview) return;
+    if (!studioId || !file || !preview || !canCommit) return;
     setError(null);
     setSuccessMsg(null);
     setCommitting(true);
@@ -190,21 +193,18 @@ export default function ImportExcelPage() {
 
   return (
     <div className="admin-page-stack space-y-6">
-      <div className="flex flex-wrap gap-2"><Link href="/dashboard/import-history" className="rounded-lg border border-border bg-card px-3 py-2 text-sm font-medium hover:bg-accent">Riwayat import</Link><Link href="/dashboard/orders" className="rounded-lg border border-border bg-card px-3 py-2 text-sm font-medium hover:bg-accent">Transaksi TikTok</Link><Link href="/dashboard/tms" className="rounded-lg border border-border bg-card px-3 py-2 text-sm font-medium hover:bg-accent">Data TMS</Link></div>
-      <div className="flex flex-col gap-1">
-        <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
-          <Link href="/dashboard" aria-label="Dashboard" className="-m-1 rounded p-1 hover:text-foreground">
-            <Home className="h-3.5 w-3.5" />
-          </Link>
-          <ChevronRight className="h-3.5 w-3.5" />
-          <span className="font-medium text-foreground">Import Excel TikTok</span>
-        </div>
-        <h1 className="text-[26px] font-semibold leading-tight tracking-tight text-foreground">Import Excel Affiliate TikTok</h1>
-        <p className="text-sm text-muted-foreground">LIVE masuk sesi studio terpilih; seluruh jenis konten masuk Keuangan. Video dan Showcase tidak dikaitkan ke sesi.</p>
-        <p className="text-sm text-muted-foreground">
-          Unggah file ekspor pesanan TikTok Affiliate per studio untuk menghitung GMV, komisi, dan closing per jam secara otomatis.
-        </p>
-      </div>
+      <header className="space-y-1">
+        <h1 className="font-semibold tracking-tight">Import data TikTok</h1>
+        <p className="text-sm text-muted-foreground">Unggah Excel, periksa hasil pencocokan, lalu simpan.</p>
+      </header>
+      <ol className="grid grid-cols-3 gap-2" aria-label="Tahapan import">
+        {['Unggah', 'Periksa', 'Simpan'].map((label, index) => (
+          <li key={label} aria-current={step === index + 1 ? 'step' : undefined}
+            className={'rounded-md border px-3 py-3 text-sm ' + (step === index + 1 ? 'border-signal bg-card font-semibold' : 'border-border text-muted-foreground')}>
+            <span className="mr-2 tabular-nums">{index + 1}.</span>{label}
+          </li>
+        ))}
+      </ol>
 
       {successMsg && (
         <div className="flex items-center gap-2.5 rounded-lg border border-success/30 bg-success/10 px-4 py-3 text-sm text-success" role="status">
@@ -228,7 +228,7 @@ export default function ImportExcelPage() {
               Unggah File Ekspor TikTok (.xlsx)
             </CardTitle>
             <CardDescription>
-              Pastikan seluruh sesi live di studio tujuan sudah ditutup sebelum melakukan import.
+              Pilih studio asal file. Untuk data pusat yang mencakup beberapa studio atau studio belum diketahui, pilih Keuangan saja.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -242,8 +242,10 @@ export default function ImportExcelPage() {
                     id="imp-studio"
                     name="studioId"
                     value={studioId}
+                    disabled={busy}
                     onChange={(e) => {
                       setStudioId(e.target.value);
+                      setSuccessMsg(null);
                       setPreview(null);
                     }}
                     className="flex h-10 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
@@ -267,8 +269,10 @@ export default function ImportExcelPage() {
                     name="file"
                     type="file"
                     accept=".xlsx"
+                    disabled={busy}
                     onChange={(e) => {
                       setFile(e.target.files?.[0] || null);
+                      setSuccessMsg(null);
                       setPreview(null);
                     }}
                     className="flex h-10 w-full cursor-pointer rounded-lg border border-input bg-background px-3 py-1.5 text-sm text-foreground file:mr-3 file:rounded-md file:border-0 file:bg-primary/10 file:px-2.5 file:py-1 file:text-xs file:font-semibold file:text-primary hover:file:bg-primary/20"
@@ -280,11 +284,12 @@ export default function ImportExcelPage() {
                 <input
                   id="imp-overwrite-verified"
                   name="allowOverwriteVerified"
-                  disabled={studioId==="finance-only"}
+                  disabled={busy || studioId==="finance-only"}
                   type="checkbox"
                   checked={allowOverwriteVerified}
                   onChange={(e) => {
                     setAllowOverwriteVerified(e.target.checked);
+                    setSuccessMsg(null);
                     setPreview(null);
                   }}
                   className="h-4 w-4 rounded border-input text-primary focus:ring-ring"
@@ -292,7 +297,7 @@ export default function ImportExcelPage() {
                 <span>Izinkan perbarui sesi yang sudah terverifikasi (untuk rekonsiliasi komisi aktual)</span>
               </label>
 
-              <Button type="submit" disabled={analyzing}>
+              <Button type="submit" disabled={busy || !studioId || !file}>
                 {analyzing ? (
                   <>
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -301,7 +306,7 @@ export default function ImportExcelPage() {
                 ) : (
                   <>
                     <Upload className="mr-2 h-4 w-4" />
-                    Analisis &amp; Preview
+                    Periksa file
                   </>
                 )}
               </Button>
@@ -313,15 +318,15 @@ export default function ImportExcelPage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
               <Info className="h-4 w-4 text-primary" />
-              Aturan Mapping Otomatis
+              Sebelum import
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-2.5 text-xs text-muted-foreground">
             <p>• Hanya LIVE dihitung untuk sesi host bila memilih studio. Pilih Keuangan saja jika file berisi beberapa studio atau tidak diketahui studio asalnya. Semua konten dicatat pada Keuangan.</p>
-            <p>• Status <strong>Tidak memenuhi syarat</strong> dikeluarkan dari GMV, Komisi, dan Closing.</p>
+            <details className="admin-disclosure"><summary>Aturan pencocokan</summary><div className="space-y-2 p-3"><p>• Status <strong>Tidak memenuhi syarat</strong> dikeluarkan dari GMV, Komisi, dan Closing.</p>
             <p>• Pencocokan sesi mengacu <strong>100% pada waktu pesanan</strong> di studio yang dipilih (bukan ID Konten).</p>
             <p>• Jika status masih <em>AwaitingPayment / Dalam proses</em>, komisi memakai nilai <strong>Perkiraan Komisi + Bonus</strong>.</p>
-            <p>• Re-import file periode yang sama bersifat <strong>idempoten</strong> (anti-duplikasi keuangan berdasarkan ID pesanan dan SKU).</p>
+            <p>• Re-import file periode yang sama bersifat <strong>idempoten</strong> (anti-duplikasi keuangan berdasarkan ID pesanan dan SKU).</p></div></details>
           </CardContent>
         </Card>
       </div>
@@ -339,42 +344,29 @@ export default function ImportExcelPage() {
             </div>
           )}
 
-          {/* File Stats */}
-          <div className="admin-metric-grid grid gap-3">
-            {[
-              { label: 'Total Baris', val: `${preview.stats.totalRows}` },
-              { label: 'Konten LIVE', val: `${preview.stats.liveRows}` },
-                { label: 'Video', val: String(preview.stats.videoRows) },
-                { label: 'Showcase/lainnya', val: String(preview.stats.otherRows) },
-                { label: 'Baris keuangan', val: String(preview.stats.financeRows) },
-              {
-                label: 'Order Valid (Target)',
-                val: `${preview.stats.validLiveRows} (${
-                  preview.stats.liveRows > 0
-                    ? ((preview.stats.validLiveRows / preview.stats.liveRows) * 100).toFixed(1)
-                    : '0.0'
-                }%)`,
-              },
-              {
-                label: 'Tidak Memenuhi Syarat',
-                val: `${preview.stats.invalidLiveRows} (${
-                  preview.stats.liveRows > 0
-                    ? ((preview.stats.invalidLiveRows / preview.stats.liveRows) * 100).toFixed(1)
-                    : '0.0'
-                }%)`,
-              },
-              { label: 'Cocok Realtime', val: `${preview.stats.matchedOrders-preview.stats.preservedHistory}` },
-              { label: 'Riwayat dipertahankan', val: String(preview.stats.preservedHistory) },
-              { label: 'Perlu Review', val: `${preview.stats.unmatchedOrders}` },
-            ].map((item) => (
-              <Card key={item.label}>
-                <CardContent className="p-4">
-                  <div className="text-xs text-muted-foreground">{item.label}</div>
-                  <div className="mt-1 font-mono text-xl font-bold text-foreground">{item.val}</div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
+          <section aria-labelledby="import-review-title" className="space-y-3">
+            <h2 id="import-review-title" className="font-semibold">Hasil pemeriksaan</h2>
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              {[
+                { label: 'Baris keuangan', value: preview.stats.financeRows },
+                { label: 'Pesanan LIVE cocok', value: preview.stats.matchedOrders },
+                { label: 'LIVE tidak memenuhi syarat', value: preview.stats.invalidLiveRows },
+                { label: 'Pesanan perlu review', value: preview.stats.unmatchedOrders },
+              ].map(item => <Card key={item.label}><CardContent className="p-4"><p className="text-xs text-muted-foreground">{item.label}</p><p className="mt-1 text-xl font-semibold tabular-nums">{item.value.toLocaleString('id-ID')}</p></CardContent></Card>)}
+            </div>
+            <details className="admin-disclosure">
+              <summary>Rincian isi file</summary>
+              <dl className="grid gap-3 p-4 sm:grid-cols-3">
+                {[
+                  ['Total baris', preview.stats.totalRows], ['LIVE', preview.stats.liveRows],
+                  ['Video', preview.stats.videoRows], ['Showcase / lainnya', preview.stats.otherRows],
+                  ['LIVE non-TMS', preview.stats.validLiveRows],
+                  ['Cocok waktu aktual', preview.stats.matchedOrders - preview.stats.preservedHistory],
+                  ['Mapping historis dipertahankan', preview.stats.preservedHistory],
+                ].map(([label, value]) => <div key={label}><dt className="text-xs text-muted-foreground">{label}</dt><dd className="font-semibold tabular-nums">{Number(value).toLocaleString('id-ID')}</dd></div>)}
+              </dl>
+            </details>
+          </section>
 
           {preview.stats.preservedHistory>0&&<Card><CardHeader><CardTitle className="text-base">Riwayat mapping dipertahankan ({preview.stats.preservedHistory} order)</CardTitle><CardDescription>Import ulang memperbarui nilai dan status order pada sesi yang sudah tercatat. Perbedaan dengan mapping realtime tidak memindahkan order otomatis. Periksa atribusi aktual di Transaksi TikTok.</CardDescription></CardHeader><CardContent className="space-y-2"><div className="max-h-72 overflow-auto"><table className="w-full text-left text-xs"><thead><tr><th className="p-2">Order</th><th className="p-2">Sesi lama</th><th className="p-2">Kandidat realtime</th></tr></thead><tbody>{preview.historyExamples.map(x=><tr key={x.orderId} className="border-t"><td className="p-2 font-mono">{x.orderId}<br/>{x.orderDate}</td><td className="p-2">{x.previousHost}<br/><span className="text-muted-foreground">{x.previousSessionId}</span></td><td className="p-2">{x.suggestedHost??"Tidak cocok"}<br/><span className="text-muted-foreground">{x.suggestedSessionId??""}</span></td></tr>)}</tbody></table></div>{preview.stats.preservedHistory>preview.historyExamples.length&&<p className="text-xs text-muted-foreground">Menampilkan 30 contoh pertama.</p>}</CardContent></Card>}
           {/* Matched Sessions Preview */}
@@ -386,23 +378,6 @@ export default function ImportExcelPage() {
                   Sesi utama yang cocok realtime atau dipertahankan dari riwayat import.
                 </CardDescription>
               </div>
-              <Button
-                type="button"
-                onClick={handleCommit}
-                disabled={committing || preview.stats.financeRows === 0 || preview.sessions.some(s=>s.skippedVerified)}
-              >
-                {committing ? (
-                  <>
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    Menyimpan...
-                  </>
-                ) : (
-                  <>
-                    <CheckCircle2 className="mr-2 h-4 w-4" />
-                    Terapkan &amp; Simpan ({preview.stats.financeRows} baris keuangan)
-                  </>
-                )}
-              </Button>
             </CardHeader>
             <CardContent className="p-0">
               {preview.sessions.length === 0 ? (
@@ -517,6 +492,29 @@ export default function ImportExcelPage() {
               </CardContent>
             </Card>
           )}
+          <Card>
+            <CardHeader><CardTitle>Konfirmasi penyimpanan</CardTitle><CardDescription>Tujuan: {preview.studio.name} · {preview.stats.financeRows.toLocaleString('id-ID')} baris keuangan. Pastikan hasil pemeriksaan di atas sesuai.</CardDescription></CardHeader>
+            <CardContent className="space-y-3">
+              {lockedSessions > 0 && <p role="alert" className="text-sm text-destructive">{lockedSessions} sesi terverifikasi terkunci. Periksa sesi sebelum menyimpan.</p>}
+              <Button
+                type="button"
+                onClick={handleCommit}
+                disabled={!canCommit}
+              >
+                {committing ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    Menyimpan...
+                  </>
+                ) : (
+                  <>
+                    <CheckCircle2 className="mr-2 h-4 w-4" />
+                    Simpan hasil import
+                  </>
+                )}
+              </Button>
+            </CardContent>
+          </Card>
         </div>
       )}
     </div>

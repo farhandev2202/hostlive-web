@@ -118,7 +118,7 @@ export async function stopSession(id: string) {
 
 export async function finishSession(
   id: string,
-  data: { viewers: number; gmv?: number; commission?: number; closings?: number }
+  data: { viewers: number }
 ) {
   return fetchApi<{ session: any }>(`/api/sessions/${id}`, {
     method: 'PATCH',
@@ -128,7 +128,7 @@ export async function finishSession(
 
 export async function adminUpdateSession(
   id: string,
-  data: { viewers: number; gmv: number; commission: number; closings: number; note?: string; verified?: boolean }
+  data: { viewers: number; note?: string; verified?: boolean }
 ) {
   return fetchApi<{ session: any }>(`/api/sessions/${id}`, {
     method: 'PATCH',
@@ -149,12 +149,8 @@ export async function createManualSession(data: {
   date: string;
   startTime: string;
   endTime: string;
-  viewers: string | number;
-  gmv: string | number;
-  commission: string | number;
-  closings: string | number;
+  viewers: number;
   note?: string;
-  verified?: boolean;
 }) {
   return fetchApi<{ session: any }>('/api/sessions/manual', {
     method: 'POST',
@@ -179,7 +175,7 @@ export async function createHost(data: {
   username: string;
   password: string;
   email?: string;
-  role?: 'host' | 'admin' | 'owner';
+  role?: 'host' | 'admin';
 }) {
   return fetchApi<{ host: any }>('/api/hosts', {
     method: 'POST',

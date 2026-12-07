@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic';
 export async function GET() {
   const r = await requireUser();
   if (r.error) return r.error;
-  if ((r.user.role !== 'admin' && r.user.role !== 'owner')) return fail('Akses ditolak.', 403);
+  if ((r.user.role !== 'admin')) return fail('Akses ditolak.', 403);
 
   const rows = await query<RowDataPacket>(
     'SELECT totp_secret, totp_enabled_at, totp_recovery_json FROM hosts WHERE id = ? LIMIT 1',

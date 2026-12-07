@@ -4,10 +4,13 @@ import {ensureStudioConfig} from '../lib/studio-config-db';
 import {ensureTiktokOrdersTable} from '../lib/tiktok-import';
 import {ensureFinanceTables} from '../lib/finance-import';
 import {ensureHostCenterTables} from '../lib/host-center-db';
+import {ensureSupplierTables} from '../lib/supplier-db';
+import {ensureMonthReportTable} from '../lib/month-report-db';
+import {ensureOperatingFinanceTables} from '../lib/operating-finance-db';
 import {makeBackup,verifyArchive} from '../lib/backup-engine';
 import {readConfig,withBackupLock,archivePath} from '../lib/backup-store';
 import path from 'node:path';
-const VERSION='2026-12-05-campaign-realtime-v1';
+const VERSION='2026-12-07-content-sales-v5';
 async function main(){
  const db=process.env.DB_NAME;
  if(!db||!/^[a-zA-Z0-9_]{1,48}$/.test(db))throw Error('Set DB_NAME explicitly.');
@@ -29,8 +32,8 @@ async function main(){
   if(c.drive&&!e.cloudId)throw Error('Configured Drive backup failed; migration stopped.');
   console.log('Verified backup: '+e.id);
   // Additive, idempotent migrations only. MySQL DDL is not transactional.
-  await ensureStudioConfig();await ensureTiktokOrdersTable();await ensureFinanceTables();await ensureHostCenterTables();
-  await execute("CREATE TABLE IF NOT EXISTS month_report_status (month CHAR(7) PRIMARY KEY,status ENUM('draft','final') NOT NULL DEFAULT 'draft',note VARCHAR(500) NULL,finalized_by VARCHAR(160) NULL,finalized_at BIGINT NULL,updated_at BIGINT NOT NULL) ENGINE=InnoDB");
+  await ensureStudioConfig();await ensureTiktokOrdersTable();await ensureFinanceTables();await ensureHostCenterTables();await ensureSupplierTables();
+  await ensureMonthReportTable();await ensureOperatingFinanceTables();
   await execute("CREATE TABLE IF NOT EXISTS schema_migrations (version VARCHAR(120) PRIMARY KEY,applied_at BIGINT NOT NULL,backup_id VARCHAR(80) NOT NULL) ENGINE=InnoDB");
   await execute('INSERT IGNORE INTO schema_migrations(version,applied_at,backup_id) VALUES (?,?,?)',[VERSION,Date.now(),e.id]);
   console.log('Migration recorded: '+VERSION);

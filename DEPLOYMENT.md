@@ -28,3 +28,6 @@ The script builds in a new release, verifies the database identity, stops the pr
 
 ## Remaining release gates
 Full multi-SKU operational migration, old order relinking workflow, full report semantics, end-to-end simulated import and backup/campaign transitions, benchmark and actual VPS-specific integration are pending. Do not treat the scaffold as production certification.
+
+## Account roles (Admin and Host)
+Before activating the two-role release, check the target database with `node --env-file=.env.local --import tsx scripts/migrate-account-roles.ts`. If the old three-role schema is present, stop application writers and the backup worker, finish open live sessions, confirm the target DB, then run the same command with `--apply` and explicit `HOSTLIVE_MAINTENANCE=1` / `HOSTLIVE_CONFIRM_DB`. The script verifies an encrypted local backup, converts existing privileged accounts to Admin without deleting identities, revokes their sessions and challenges, and narrows the enum. Never deploy the new source against an unmigrated schema. This is a separate operator step; the additive deploy script does not perform it automatically. Verify the resulting counts and login, and keep the backup for recovery.

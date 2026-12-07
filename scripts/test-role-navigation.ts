@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import { hostSections, hostSectionPath, hostShowsPeriod } from '../lib/role-navigation';
+import { parseRole } from '../lib/validate';
+assert.equal(parseRole('host'), 'host');
+assert.equal(parseRole('admin'), 'admin');
+assert.equal(parseRole('owner'), null);
+assert.equal(parseRole('user'), null);
+assert.equal(parseRole(null), null);
+assert.equal(hostSections.length, 4);
+for (const item of hostSections) assert.equal(hostSectionPath(item.href), item.href);
+assert.equal(hostSectionPath('/host/analisis'), '/host/performa');
+assert.equal(hostSectionPath('/host/jadwal'), '/host/live');
+assert.equal(hostSectionPath('/host/notifikasi'), '/host/notifikasi');
+for (const path of ['/host', '/host/performa', '/host/analisis', '/host/notifikasi']) assert.equal(hostShowsPeriod(path), true);
+for (const path of ['/host/live', '/host/jadwal', '/host/profil']) assert.equal(hostShowsPeriod(path), false);
+console.log('PASS: admin/host only, host navigation, legacy routes and contextual period filter.');

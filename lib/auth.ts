@@ -33,6 +33,7 @@ export async function deleteSessionToken(token: string): Promise<void> {
 /** Hapus semua token milik host (dipakai saat ganti password / nonaktif / arsip). */
 export async function revokeHostTokens(hostId: string): Promise<void> {
   await execute('DELETE FROM auth_sessions WHERE host_id = ?', [hostId]);
+  await execute('DELETE FROM login_challenges WHERE host_id = ?', [hostId]);
 }
 
 /**
@@ -49,7 +50,7 @@ export async function getCurrentUser(): Promise<Host | null> {
   const rows = await query<RowDataPacket>(
     `SELECT h.*, a.last_seen_at AS session_last_seen FROM auth_sessions a
      JOIN hosts h ON h.id = a.host_id
-     WHERE a.token = ? AND a.expires_at > ? AND a.last_seen_at > ? AND h.archived = 0 AND h.active = 1`,
+     WHERE a.token = ? AND a.expires_at > ? AND a.last_seen_at > ? AND h.archived = 0 AND h.active = 1 AND h.role IN ('host','admin')`,
     [tokenHash, now, now - SESSION_IDLE_MS],
   );
   if (!rows.length) return null;

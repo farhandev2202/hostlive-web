@@ -10,11 +10,12 @@ const metricSql=`COUNT(*) AS orders, SUM(NOT(${valid})) AS tms,
  COALESCE(SUM(CASE WHEN ${valid} THEN qty ELSE 0 END),0) AS qty,
  COALESCE(SUM(CASE WHEN NOT(${valid}) THEN raw_gmv ELSE 0 END),0) AS tms_raw,
  COUNT(DISTINCT view_host_id) AS hosts, COALESCE(SUM(attribution='slot'),0) AS slot_orders,
- COALESCE(SUM(attributed_host_id IS NULL),0) AS unknown_orders`;
+ COALESCE(SUM(source='live' AND attributed_host_id IS NULL),0) AS unknown_orders`;
 const n=(x:unknown)=>Number(x||0);
 function metrics(r?:RowDataPacket){return {orders:n(r?.orders),tms:n(r?.tms),gmv:n(r?.gmv),commission:n(r?.commission),qty:n(r?.qty),tmsRaw:n(r?.tms_raw),hosts:n(r?.hosts),slotOrders:n(r?.slot_orders),unknown:n(r?.unknown_orders)};}
 export function buildSalesQuery(f:SalesFilters,now=Date.now()){
- const {cte,params,filter}=buildOrderQuery({...f,mode:'all'},now);
+ const hostView=['host','studio','tms','product_host','history'].includes(f.dimension);
+ const {cte,params,filter}=buildOrderQuery({...f,source:hostView?undefined:f.source,mode:'all'},now);
  const owner=f.basis==='owner';
  const base=cte+`, scoped AS (
   SELECT attributed.*, CASE WHEN valid_link=1 THEN owner_id END AS valid_owner_id,
@@ -28,7 +29,8 @@ export function buildSalesQuery(f:SalesFilters,now=Date.now()){
  const empty="''";
  const dim=f.dimension;
  let keys:string[];
- if(dim==='history')keys=['order_date','CAST(hour_wib AS CHAR)','studio_id',"COALESCE(valid_owner_id,'__unknown__')","COALESCE(attributed_host_id,'__unknown__')",'attribution',"COALESCE(session_id,'')"];
+ if(dim==='overview'&&f.source!==undefined)keys=['source',empty,empty,empty,empty,empty,empty];
+ else if(dim==='history')keys=['order_date','CAST(hour_wib AS CHAR)','studio_id',"COALESCE(valid_owner_id,'__unknown__')","COALESCE(attributed_host_id,'__unknown__')",'attribution',"COALESCE(session_id,'')"];
  else if(dim==='product')keys=['product_name','store_name',empty,empty,empty,empty,empty];
  else if(dim==='studio')keys=['studio_id',empty,empty,empty,empty,empty,empty];
  else if(dim==='store')keys=['store_name',empty,empty,empty,empty,empty,empty];

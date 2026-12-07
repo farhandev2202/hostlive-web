@@ -1,3 +1,4 @@
+import { withAccountMutation } from '@/lib/account-mutation';
 import bcrypt from 'bcryptjs';
 import type { RowDataPacket } from 'mysql2/promise';
 import { getPool, isDuplicateKey } from '@/lib/db';
@@ -14,7 +15,7 @@ export async function GET() {
   if (r.error) return r.error;
   const user = r.user;
   const all = await loadHosts();
-  if ((user.role === 'admin' || user.role === 'owner')) return ok({ hosts: all });
+  if (user.role === 'admin') return ok({ hosts: all });
   // Non-admin: hanya host aktif & tidak diarsipkan, tanpa email (PRD bagian 2)
   const hosts = all
     .filter((h) => h.active && !h.archived)
@@ -23,6 +24,12 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  const auth = await requireAdmin();
+  if (auth.error) return auth.error;
+  return withAccountMutation(() => createAccount(req));
+}
+
+async function createAccount(req: Request) {
   const r = await requireAdmin();
   if (r.error) return r.error;
   const user = r.user;
@@ -38,28 +45,18 @@ export async function POST(req: Request) {
   const email = parseEmail(body.email);
   if (!email.ok) return fail('Format email tidak valid.', 400);
   const role = body.role === undefined ? 'host' : parseRole(body.role);
-  if (!role) return fail('Role harus host, admin atau owner.', 400);
+  if (!role) return fail('Role harus host atau admin.', 400);
   const now = Date.now();
   const id = 'host_' + now + '_' + Math.random().toString(36).slice(2, 8);
   const hash = bcrypt.hashSync(password, 10);
   const conn = await getPool().getConnection();
   let committed = false;
-  let ownerLock = false;
   try {
-    if (role === 'owner') {
-      const [locks] = await conn.query<RowDataPacket[]>("SELECT GET_LOCK(CONCAT('hl-owner:', LEFT(SHA2(DATABASE(),256),48)), 5) AS acquired");
-      ownerLock = Number(locks[0]?.acquired) === 1;
-      if (!ownerLock) return fail('Pembuatan Owner sedang diproses. Coba lagi.', 409);
-    }
     await conn.beginTransaction();
-    // Recheck actor privileges in the transaction; Owner creation is serialized separately.
+    // Recheck actor privileges in the transaction.
     const [actors] = await conn.query<RowDataPacket[]>('SELECT role, active, archived FROM hosts WHERE id = ? FOR UPDATE', [user.id]);
     const actor = actors[0];
-    if (!actor || !actor.active || actor.archived || !['admin','owner'].includes(actor.role)) return fail('Akses ditolak.', 403);
-    if (actor.role !== 'owner' && role === 'owner') {
-      const [counts] = await conn.query<RowDataPacket[]>("SELECT COUNT(*) AS owners FROM hosts WHERE role='owner'");
-      if (Number(counts[0]?.owners || 0) !== 0) return fail('Hanya Owner yang dapat menambahkan Owner berikutnya.', 403);
-    }
+    if (!actor || !actor.active || actor.archived || actor.role !== 'admin') return fail('Akses ditolak.', 403);
     const [dup] = await conn.query<RowDataPacket[]>('SELECT id FROM hosts WHERE username = ? COLLATE utf8mb4_0900_ai_ci LIMIT 1', [username]);
     if (dup.length) return fail('Username sudah dipakai.', 409);
     await conn.execute('INSERT INTO hosts (id, username, password_hash, email, name, initials, role, active, archived, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?)', [id, username, hash, email.value, name, initialsOf(name), role, now, now]);
@@ -71,9 +68,7 @@ export async function POST(req: Request) {
     try {
       if (!committed) await conn.rollback();
     } finally {
-      try {
-        if (ownerLock) await conn.query("SELECT RELEASE_LOCK(CONCAT('hl-owner:', LEFT(SHA2(DATABASE(),256),48)))");
-      } finally { conn.release(); }
+      conn.release();
     }
   }
   await writeAudit({

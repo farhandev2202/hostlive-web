@@ -57,7 +57,7 @@ export function HostTable({ hosts, accountMode = false, loading = false, onEdit,
               </div>
               <div className="flex flex-wrap items-center justify-end gap-1.5">
                 <Badge variant={h.role === 'admin' ? 'default' : 'secondary'}>
-                  {h.role === 'admin' ? 'Admin' : h.role === 'owner' ? 'Owner' : h.role === 'host' ? 'Host' : h.role}
+                  {h.role === 'admin' ? 'Admin' : h.role === 'host' ? 'Host' : h.role}
                 </Badge>
                 {h.archived ? (
                   <Badge variant="secondary">Arsip</Badge>
@@ -125,7 +125,7 @@ export function HostTable({ hosts, accountMode = false, loading = false, onEdit,
                 <td className="px-6 py-3.5 text-muted-foreground">{h.email || '-'}</td>
                 <td className="px-6 py-3.5">
                   <Badge variant={h.role === 'admin' ? 'default' : 'secondary'}>
-                    {h.role === 'admin' ? 'Admin' : h.role === 'owner' ? 'Owner' : h.role === 'host' ? 'Host' : h.role}
+                    {h.role === 'admin' ? 'Admin' : h.role === 'host' ? 'Host' : h.role}
                   </Badge>
                 </td>
                 <td className="px-6 py-3.5">

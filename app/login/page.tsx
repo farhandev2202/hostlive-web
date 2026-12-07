@@ -22,8 +22,7 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
 
   const goByRole = (role?: string) => {
-    if (role === 'owner') router.push('/dashboard/owner');
-    else if (role === 'admin') router.push('/dashboard');
+    if (role === 'admin') router.push('/dashboard');
     else router.push('/host');
   };
 

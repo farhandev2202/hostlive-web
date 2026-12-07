@@ -4,6 +4,7 @@ import type {OrderSummary} from '@/lib/order-summary';
 import { getSessions, getStudios, fetchApi } from '@/lib/api-service';
 import { jakartaDate, jakartaMonth } from '@/lib/time';
 import type { Session, Studio } from '../types';
+import type { DashboardOverview } from '../overview';
 
 function visibleOpenSessions(all: Session[]): Session[] {
   const covered = new Set(all.filter(s => s.coverOf && s.status === 'berjalan').map(s => s.coverOf));
@@ -14,6 +15,7 @@ type Snapshot = {
   month: string; today: string; sessions: Session[]; monthSessions: Session[];
   todaySessions: Session[]; studios: Studio[]; unmatchedOrders: number | null;
   sales:OrderSummary|null;
+  overview: DashboardOverview | null;
   lastUpdated: number;
 };
 
@@ -37,7 +39,7 @@ export function useDashboard(month: string) {
       const [open, studios, period, current, attention] = await Promise.all([
         getSessions('open'), getStudios(true), selected,
         month === currentMonth ? selected : getSessions('all', currentMonth),
-        fetchApi<{ unmatchedOrders: number;sales:OrderSummary }>('/api/admin/dashboard?month=' + encodeURIComponent(month)),
+        fetchApi<{ unmatchedOrders: number;sales:OrderSummary;overview:DashboardOverview }>('/api/admin/dashboard?month=' + encodeURIComponent(month)),
       ]);
       if (id !== generation.current) return;
       if (!open.ok || !studios.ok || !period.ok || !current.ok) {
@@ -51,6 +53,7 @@ export function useDashboard(month: string) {
         studios: studios.studios as Studio[],
         unmatchedOrders: attention.ok ? attention.unmatchedOrders : null,
         sales:attention.ok?attention.sales:null,
+        overview: attention.ok ? attention.overview ?? null : null,
         lastUpdated: Date.now(),
       });
       setError(attention.ok ? null : 'Jumlah order luar jam belum tersedia.');
@@ -78,6 +81,7 @@ export function useDashboard(month: string) {
     sessions: data?.sessions ?? [], monthSessions: data?.monthSessions ?? [],
     todaySessions: data?.todaySessions ?? [], today: data?.today ?? jakartaDate(),
     sales:data?.sales??null,
+    overview: data?.overview ?? null,
     studios: data?.studios ?? [], unmatchedOrders: data?.unmatchedOrders ?? null,
     loading: !data, error, refreshing, lastUpdated: data?.lastUpdated ?? null, refetch,
   };

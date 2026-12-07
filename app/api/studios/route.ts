@@ -15,7 +15,7 @@ export async function GET(req: Request) {
   const r = await requireUser();
   if (r.error) return r.error;
   const url = new URL(req.url);
-  const all = url.searchParams.get('all') === '1' && (r.user.role === 'admin' || r.user.role === 'owner');
+  const all = url.searchParams.get('all') === '1' && (r.user.role === 'admin');
   return ok({ studios: await loadStudios(all) });
 }
 

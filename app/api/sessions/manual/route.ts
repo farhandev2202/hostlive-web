@@ -4,7 +4,7 @@ import { query, execute, isDuplicateKey } from '@/lib/db';
 import { requireAdmin, ok, fail, readJson } from '@/lib/http';
 import { loadSessionById } from '@/lib/queries';
 import { isValidDate } from '@/lib/time';
-import { isValidId, parseCount, parseNote } from '@/lib/validate';
+import { isValidId, parseCount, parseNote, hasManualSalesMetrics } from '@/lib/validate';
 import {withLiveMutation} from '@/lib/live-mutation';
 import { writeAudit } from '@/lib/audit';
 
@@ -28,6 +28,7 @@ export async function POST(req: Request) {
   if (r.error) return r.error;
   const admin = r.user;
   const body = await readJson(req);
+  if (hasManualSalesMetrics(body)) return fail('GMV, komisi dan closing berasal dari import Excel. Hanya viewers dapat diisi manual.',400);
 
   const hostId = String(body.hostId ?? '');
   const studioId = String(body.studioId ?? '');
@@ -92,16 +93,12 @@ export async function POST(req: Request) {
     return fail('Host ini sudah punya sesi pada jam tersebut.', 409);
   }
 
-  const viewers = parseCount(body.viewers ?? 0);
-  const gmv = parseCount(body.gmv ?? 0);
-  const commission = parseCount(body.commission ?? 0);
-  const closings = parseCount(body.closings ?? 0);
-  if (viewers === null || gmv === null || commission === null || closings === null) {
-    return fail('Viewers/GMV/Komisi/Closing harus bilangan bulat non-negatif.', 400);
-  }
+  const viewers = parseCount(body.viewers);
+  if (viewers === null) return fail('Viewers harus bilangan bulat non-negatif.',400);
 
   const note = parseNote(body.note);
-  const verified = body.verified === true ? 1 : 0;
+  // New sessions remain unverified so Excel can supply sales results.
+  const verified = 0;
   const startedAt = Date.parse(`${date}T${body.startTime}:00+07:00`);
   const endedAt = Date.parse(`${date}T${body.endTime}:00+07:00`);
   if (!Number.isFinite(startedAt) || !Number.isFinite(endedAt)) {
@@ -117,7 +114,7 @@ export async function POST(req: Request) {
          (id, host_id, owner_uid, host_name, host_initials, studio_id, studio_name,
           date, slot_start, slot_end, started_at, ended_at, viewers, gmv, commission,
           closings, status, verified, note)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'selesai', ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, 'selesai', ?, ?)`,
       [
         id,
         host.id,
@@ -132,9 +129,6 @@ export async function POST(req: Request) {
         startedAt,
         endedAt,
         viewers,
-        gmv,
-        commission,
-        closings,
         verified,
         note,
       ],
@@ -152,7 +146,7 @@ export async function POST(req: Request) {
     entityType: 'session',
     entityId: id,
     summary: `Input sesi manual: ${host.name} · ${date} ${body.startTime}-${body.endTime} (${studio.name})`,
-    after: { hostId, studioId, date, slotStart, slotEnd, viewers, gmv, commission, closings, verified, note },
+    after: { hostId, studioId, date, slotStart, slotEnd, viewers, verified, note },
   });
 
   return ok({ session: await loadSessionById(id) });

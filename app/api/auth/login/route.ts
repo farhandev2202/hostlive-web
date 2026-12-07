@@ -76,6 +76,7 @@ export async function POST(req: Request) {
     }
     return fail('Username atau password salah.', 401);
   }
+  if (!['host','admin'].includes(host.role)) return fail('Role akun belum dimigrasikan. Hubungi pengelola.', 403);
   if (host.archived || !host.active) return fail('Akun tidak aktif. Hubungi pengelola.', 401);
 
   resetRateLimit(userKey);

@@ -29,7 +29,7 @@ export default function AuditPage() {
       router.push('/login');
       return;
     }
-    if (user && (user.role !== 'admin' && user.role !== 'owner')) {
+    if (user && (user.role !== 'admin')) {
       router.push('/host');
       return;
     }

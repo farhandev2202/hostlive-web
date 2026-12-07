@@ -11,7 +11,9 @@
     "seed": "tsx scripts/seed.ts",
     "backup:tick": "tsx scripts/backup-tick.ts",
     "test:mapping": "tsx scripts/test-mapping-campaign.ts",
-    "migration:check": "tsx scripts/migrate-hostlive.ts"
+    "test:unit": "tsx scripts/test-role-navigation.ts && tsx scripts/test-admin-navigation.ts && tsx scripts/test-finance-navigation.ts && tsx scripts/test-dashboard-overview.ts && tsx scripts/test-import-workflow.ts && tsx scripts/test-mapping-campaign.ts && tsx scripts/test-business-periods.ts && tsx scripts/test-data-analysis.ts && tsx scripts/test-suppliers.ts && tsx scripts/test-session-input.ts && tsx scripts/test-operating-finance.ts && tsx scripts/test-supplier-sales.ts && tsx scripts/test-content-source.ts",
+    "migration:check": "tsx scripts/migrate-hostlive.ts",
+    "migration:roles": "tsx scripts/migrate-account-roles.ts"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

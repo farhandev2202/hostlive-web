@@ -123,7 +123,7 @@ export default function AnalyticsPage() {
 
   useEffect(() => {
     if (!authLoading && !user) router.push('/login');
-    else if (user && (user.role !== 'admin' && user.role !== 'owner')) router.push('/host');
+    else if (user && (user.role !== 'admin')) router.push('/host');
   }, [user, authLoading, router]);
 
   useEffect(() => {
@@ -169,7 +169,7 @@ export default function AnalyticsPage() {
   }, [from, to, studioId]);
 
   useEffect(() => {
-    if ((user?.role === 'admin' || user?.role === 'owner')) load();
+    if ((user?.role === 'admin')) load();
   }, [load, user]);
 
   useEffect(() => {
@@ -321,7 +321,7 @@ export default function AnalyticsPage() {
     URL.revokeObjectURL(link.href);
   };
 
-  if (authLoading || !user || (user.role !== 'admin' && user.role !== 'owner')) {
+  if (authLoading || !user || (user.role !== 'admin')) {
     return <div className="p-6 text-sm text-muted-foreground">Memuat…</div>;
   }
 

@@ -417,7 +417,8 @@ export async function parseTiktokExcelBuffer(buffer: Buffer, financeOnly = false
     const settled=settlement?.orderDate||null;
     const type=contentType.toLowerCase();
     const source=type==='live'?'live':type==='video'?'video':type==='showcase'?'showcase':'other';
-    financeOrders.push({key,orderId,skuId,contentId:String(row['ID Konten']??'').trim().slice(0,100),source,affiliate:String(row['Mitra afiliasi']??'').trim().slice(0,160),store:String(row['Nama toko']??'').trim().slice(0,120),product:String(row['Nama produk']??'').trim().slice(0,255),paymentStatus,status:financeStatus(paymentStatus,actual,settled),orderDate:dt.orderDate,orderAt:dt.orderAt,settledDate:settled,settledAt:settlement?.orderAt??null,estimate:estComm,actual,rawGmv});
+    const quantity=(value:unknown)=>{const text=String(value??'').trim();if(!text||!/^\d+$/.test(text))return null;const n=Number(text);return Number.isInteger(n)&&n>=0&&n<=2147483647?n:null};
+    financeOrders.push({key,orderId,skuId,contentId:String(row['ID Konten']??'').trim().slice(0,100),source,affiliate:String(row['Mitra afiliasi']??'').trim().slice(0,160),store:String(row['Nama toko']??'').trim().slice(0,120),product:String(row['Nama produk']??'').trim().slice(0,255),paymentStatus,status:financeStatus(paymentStatus,actual,settled),orderDate:dt.orderDate,orderAt:dt.orderAt,settledDate:settled,settledAt:settlement?.orderAt??null,estimate:estComm,actual,rawGmv,qty:quantity(row['Produk terjual']),returnedQty:quantity(row['Produk yang dikembalikan dananya'])});
     if(source!=='live')continue;
     if(!financeOnly&&liveIds.has(orderId))throw new Error('Beberapa SKU LIVE pada satu ID pesanan belum didukung modul sesi. Import dihentikan agar hasil tidak salah.');
     liveIds.add(orderId);

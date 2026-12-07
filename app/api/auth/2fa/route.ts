@@ -38,7 +38,7 @@ export async function POST(req: Request) {
     [challenge.hostId],
   );
   const host = rows[0];
-  if (!host || !host.active || !host.totp_enabled_at || !host.totp_secret) {
+  if (!host || !host.active || !['host','admin'].includes(host.role) || !host.totp_enabled_at || !host.totp_secret) {
     await consumeChallenge(challengeId);
     return fail('Akun tidak valid.', 401);
   }

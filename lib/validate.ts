@@ -4,11 +4,11 @@ export const ID_RE = /^[a-zA-Z0-9_-]{1,128}$/;
 export const USERNAME_RE = /^[a-zA-Z0-9_.-]{3,32}$/;
 export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-export type HostRole = 'host' | 'admin' | 'owner';
+export type HostRole = 'host' | 'admin';
 
 /** Role akun: host atau admin. */
 export function parseRole(v: unknown): HostRole | null {
-  return v === 'host' || v === 'admin' || v === 'owner' ? v : null;
+  return v === 'host' || v === 'admin' ? v : null;
 }
 
 export const isValidId = (s: unknown): s is string => typeof s === 'string' && ID_RE.test(s);
@@ -45,15 +45,16 @@ export function parseNewPassword(v: unknown): string | null {
 }
 
 /**
- * Angka hasil (PRD 7.5): buang '.', '_', spasi; hanya digit; 0..1e12.
- * Koma ditolak karena tidak termasuk karakter yang dibuang.
+ * Angka hasil: bilangan bulat non-negatif hingga 1e12.
+ * Format ribuan Indonesia boleh digunakan jika pengelompokannya benar.
  */
 export function parseCount(v: unknown): number | null {
-  const s = String(v ?? '').replace(/[._\s]/g, '');
-  if (!/^\d+$/.test(s)) return null;
-  const n = Number(s);
-  if (!Number.isFinite(n) || n > 1e12) return null;
-  return n;
+  if (typeof v === 'number') return Number.isSafeInteger(v) && v >= 0 && v <= 1e12 ? v : null;
+  if (typeof v !== 'string') return null;
+  const s = v.trim();
+  if (!/^\d+$/.test(s) && !/^\d{1,3}([._ ])\d{3}(?:\1\d{3})*$/.test(s)) return null;
+  const n = Number(s.replace(/[._ ]/g, ''));
+  return Number.isSafeInteger(n) && n >= 0 && n <= 1e12 ? n : null;
 }
 
 /** Catatan: trim, maks 500, kosong -> null. */
@@ -86,4 +87,9 @@ export function isValidMonth(v: unknown): v is string {
   if (year < 2020 || year > 2099) return false;
   if (month < 1 || month > 12) return false;
   return true;
+}
+
+/** Sales results are owned by Excel import, never by a manual session request. */
+export function hasManualSalesMetrics(body: Record<string, unknown>): boolean {
+  return ['gmv', 'commission', 'closings'].some(key => Object.prototype.hasOwnProperty.call(body, key));
 }

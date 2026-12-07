@@ -7,6 +7,7 @@ import { useTheme } from 'next-themes';
 import { Radio, Menu, X, Sun, Moon, Clock, ChevronLeft, ChevronRight, LogOut } from 'lucide-react';
 import { useMonth } from '@/components/providers/MonthProvider';
 import { cn } from '@/lib/utils';
+import { activeAdminLink, sectionTabs } from '@/lib/admin-navigation';
 import './admin-shell.css';
 
 type Item = { cap: string } | { id: string; href: string; icon: ComponentType<{ className?: string }>; text: string; match: (path: string) => boolean };
@@ -25,6 +26,9 @@ export function AdminShell({ children, menu, quick, user, logout, clock }: Props
   const drawer = useRef<HTMLElement>(null);
   const account = useRef<HTMLDetailsElement>(null);
   const current = menu.find((item): item is Exclude<Item, { cap: string }> => !('cap' in item) && item.match(pathname));
+  const active = activeAdminLink(pathname);
+  const tabs = active ? sectionTabs(active.section) : [];
+  const currentTab = tabs.find(tab => tab.links.some(link => link.href === active?.link.href));
   useEffect(() => { setMounted(true); try { setCollapsed(localStorage.getItem('hostlive:admin-sidebar') === 'collapsed'); } catch {} }, []);
   useEffect(() => { setOpen(false); setAccountOpen(false); }, [pathname]);
   useEffect(() => {
@@ -83,19 +87,41 @@ export function AdminShell({ children, menu, quick, user, logout, clock }: Props
         <header className="admin-topbar">
           <div className="admin-topbar-start">
             <button ref={trigger} type="button" className="admin-topbar-button admin-menu-trigger" aria-label="Buka menu" aria-expanded={open} aria-controls="admin-sidebar" onClick={() => setOpen(true)}><Menu className="size-5" /></button>
-            <div className="admin-location"><small>{user.role === 'owner' ? 'RUANG KERJA OWNER' : 'RUANG KERJA ADMIN'}</small><strong>{current?.text || 'Dashboard'}</strong></div>
+            <div className="admin-location"><small>Ruang kerja admin</small><strong>{active?.link.label || current?.text || 'Dashboard'}</strong></div>
             <span className="admin-clock"><Clock className="size-3.5 text-signal" />{clock}</span>
           </div>
           <div className="admin-topbar-end">
-            <label className="admin-month"><span>Periode</span><input type="month" aria-label="Pilih bulan global" value={month} onChange={e => setMonth(e.target.value)} /></label>
+            {active?.section.id !== 'settings' && !active?.link.localPeriod && <label className="admin-month"><span>Periode</span><input type="month" aria-label="Pilih bulan global" value={month} onChange={e => setMonth(e.target.value)} /></label>}
             <button type="button" className="admin-topbar-button" aria-label="Ganti tema" title="Ganti tema" onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}>{mounted && resolvedTheme === 'dark' ? <Sun className="size-[18px]" /> : <Moon className="size-[18px]" />}</button>
             <details ref={account} className="admin-account" open={accountOpen} onToggle={e => setAccountOpen(e.currentTarget.open)}>
-              <summary aria-label="Menu akun"><span className="admin-avatar">{user.initials || 'HL'}</span><span className="admin-account-name"><strong>{user.name}</strong><small>{user.role === 'owner' ? 'Owner' : 'Administrator'}</small></span></summary>
-              <div className="admin-account-panel"><div><strong>{user.name}</strong><small>{user.role === 'owner' ? 'Owner' : 'Administrator'}</small></div><button type="button" onClick={logout}><LogOut className="size-4" /> Keluar</button></div>
+              <summary aria-label="Menu akun"><span className="admin-avatar">{user.initials || 'HL'}</span><span className="admin-account-name"><strong>{user.name}</strong><small>Administrator</small></span></summary>
+              <div className="admin-account-panel"><div><strong>{user.name}</strong><small>Administrator</small></div><Link href="/host" className="admin-account-link"><Radio className="size-4" /> Area Host</Link><button type="button" onClick={logout}><LogOut className="size-4" /> Keluar</button></div>
             </details>
           </div>
         </header>
-        <main id="admin-content" className="admin-content" tabIndex={-1}><div className="admin-page">{children}</div></main>
+        <main id="admin-content" className="admin-content" tabIndex={-1}>
+          <div className="admin-page">
+            {active && tabs.length > 1 && (
+              <div className="admin-section-navigation">
+                <nav className="admin-section-nav" aria-label={'Menu ' + active.section.label}>
+                  {tabs.map(tab => (
+                    <Link key={tab.href} href={tab.href} aria-current={currentTab === tab ? 'page' : undefined}>
+                      {tab.label}
+                    </Link>
+                  ))}
+                </nav>
+                {currentTab && currentTab.links.length > 1 && (
+                  <nav className="admin-subsection-nav" aria-label={'Rincian ' + currentTab.label}>
+                    {currentTab.links.map(link => (
+                      <Link key={link.href} href={link.href} aria-current={active.link.href === link.href ? 'page' : undefined}>{link.label}</Link>
+                    ))}
+                  </nav>
+                )}
+              </div>
+            )}
+            {children}
+          </div>
+        </main>
         <nav className="admin-bottom-nav" aria-label="Navigasi cepat admin">
           {quick.map(item => <Link key={item.href} href={item.href} aria-current={item.match(pathname) ? 'page' : undefined}><item.icon className="size-5" /><span>{item.label}</span></Link>)}
           <button type="button" onClick={() => setOpen(true)} aria-label="Menu lainnya"><Menu className="size-5" /><span>Lainnya</span></button>

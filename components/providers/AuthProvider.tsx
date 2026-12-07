@@ -7,7 +7,7 @@ import { useRouter } from 'next/navigation';
 interface User {
   id: string;
   name: string;
-  role: 'host' | 'admin' | 'owner';
+  role: 'host' | 'admin';
   initials: string;
   email?: string;
 }
@@ -33,7 +33,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setUser({
           id: res.user.id,
           name: res.user.name,
-          role: res.user.role as 'host' | 'admin' | 'owner',
+          role: res.user.role as 'host' | 'admin',
           initials: res.user.initials,
           email: res.user.email,
         });

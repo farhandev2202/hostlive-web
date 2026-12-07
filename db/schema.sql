@@ -12,7 +12,7 @@ CREATE TABLE IF NOT EXISTS hosts (
   email VARCHAR(160) NULL,
   name VARCHAR(60) NOT NULL,
   initials VARCHAR(4) NOT NULL,
-  role ENUM('host','admin','owner') NOT NULL DEFAULT 'host',
+  role ENUM('host','admin') NOT NULL DEFAULT 'host',
   active TINYINT(1) NOT NULL DEFAULT 1,
   archived TINYINT(1) NOT NULL DEFAULT 0,
   totp_secret VARCHAR(64) NULL, -- secret TOTP (base32), NULL bila 2FA nonaktif
@@ -184,6 +184,7 @@ CREATE TABLE IF NOT EXISTS affiliate_finance_orders (
  payment_status VARCHAR(64) NOT NULL, finance_status ENUM('paid','pending','tms','review') NOT NULL,
  order_date CHAR(10) NOT NULL, order_at BIGINT NOT NULL, settled_date CHAR(10) NULL, settled_at BIGINT NULL,
  estimate BIGINT NOT NULL, actual BIGINT NULL, raw_gmv BIGINT NOT NULL, imported_at BIGINT NOT NULL,
+ qty INT NULL, returned_qty INT NULL,
  KEY idx_fin_order_date(order_date), KEY idx_fin_settled(settled_date), KEY idx_fin_order(order_id)
 ) ENGINE=InnoDB;
 
@@ -213,3 +214,63 @@ CREATE TABLE IF NOT EXISTS host_schedules (
  CONSTRAINT fk_schedule_host FOREIGN KEY(host_id) REFERENCES hosts(id) ON DELETE CASCADE,
  CONSTRAINT fk_schedule_studio FOREIGN KEY(studio_id) REFERENCES studios(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
+
+-- Supplier management
+CREATE TABLE IF NOT EXISTS suppliers (
+  id CHAR(36) PRIMARY KEY,
+  name VARCHAR(120) NOT NULL,
+  address VARCHAR(500) NOT NULL,
+  created_at BIGINT NOT NULL,
+  updated_at BIGINT NOT NULL,
+  KEY idx_supplier_name (name)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE IF NOT EXISTS supplier_samples (
+  id CHAR(36) PRIMARY KEY,
+  supplier_id CHAR(36) NOT NULL,
+  product VARCHAR(160) NOT NULL,
+  quantity INT UNSIGNED NOT NULL,
+  unit_price INT UNSIGNED NULL,
+  received_date CHAR(10) NOT NULL,
+  note VARCHAR(500) NOT NULL DEFAULT '',
+  created_at BIGINT NOT NULL,
+  updated_at BIGINT NOT NULL,
+  KEY idx_sample_supplier (supplier_id),
+  KEY idx_sample_date (received_date),
+  CONSTRAINT fk_sample_supplier FOREIGN KEY (supplier_id) REFERENCES suppliers(id) ON DELETE RESTRICT,
+  CONSTRAINT chk_sample_quantity CHECK (quantity BETWEEN 1 AND 1000000),
+  CONSTRAINT chk_sample_price CHECK (unit_price IS NULL OR unit_price BETWEEN 0 AND 1000000000)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- Monthly report finalization
+CREATE TABLE IF NOT EXISTS month_report_status (
+  month CHAR(7) PRIMARY KEY,
+  status ENUM('draft','final') NOT NULL DEFAULT 'draft',
+  note VARCHAR(500) NULL,
+  finalized_by VARCHAR(160) NULL,
+  finalized_at BIGINT NULL,
+  updated_at BIGINT NOT NULL
+) ENGINE=InnoDB;
+
+-- Operating expenses
+CREATE TABLE IF NOT EXISTS expense_categories (
+  id CHAR(36) PRIMARY KEY,
+  name VARCHAR(80) NOT NULL UNIQUE,
+  active TINYINT(1) NOT NULL DEFAULT 1,
+  created_at BIGINT NOT NULL,
+  updated_at BIGINT NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE IF NOT EXISTS operating_expenses (
+  id CHAR(36) PRIMARY KEY,
+  category_id CHAR(36) NOT NULL,
+  expense_date CHAR(10) NOT NULL,
+  description VARCHAR(300) NOT NULL,
+  amount BIGINT NOT NULL,
+  created_at BIGINT NOT NULL,
+  updated_at BIGINT NOT NULL,
+  KEY idx_expense_date (expense_date),
+  KEY idx_expense_category (category_id),
+  CONSTRAINT fk_expense_category FOREIGN KEY (category_id) REFERENCES expense_categories(id) ON DELETE RESTRICT,
+  CONSTRAINT chk_expense_amount CHECK (amount BETWEEN 1 AND 1000000000000)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;

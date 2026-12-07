@@ -14,12 +14,12 @@ export interface CreateHostData {
   username: string;
   password: string;
   email?: string;
-  role?: 'host' | 'admin' | 'owner';
+  role?: 'host' | 'admin';
 }
 
 export interface UpdateHostData {
   name?: string;
-  role?: 'host' | 'admin' | 'owner';
+  role?: 'host' | 'admin';
   username?: string;
   password?: string;
   email?: string;

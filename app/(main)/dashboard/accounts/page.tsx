@@ -21,7 +21,7 @@ interface HostFormData {
   email: string;
   password: string;
   active: boolean;
-  role: 'host' | 'admin' | 'owner';
+  role: 'host' | 'admin';
 }
 
 const emptyCreate: HostFormData = { name: '', username: '', email: '', password: '', active: true, role: 'host' };
@@ -30,7 +30,6 @@ export default function AccountsPage() {
   const { user, loading: authLoading } = useAuth();
   const router = useRouter();
   const { hosts, loading, error: fetchError, refetch } = useHosts();
-  const canBootstrapOwner = user?.role === 'admin' && !loading && !hosts.some(h=>h.role==='owner');
   const [search, setSearch] = useState('');
   const [accountStatus, setAccountStatus] = useState('all');
   const filtered = hosts.filter(h => [h.name,h.username,h.email].some(v => (v || '').toLowerCase().includes(search.trim().toLowerCase())) && (accountStatus === 'all' || (accountStatus === 'active' ? h.active && !h.archived : accountStatus === 'inactive' ? !h.active && !h.archived : accountStatus === 'archived' ? h.archived : h.role === accountStatus)));
@@ -42,14 +41,13 @@ export default function AccountsPage() {
   const [createData, setCreateData] = useState<HostFormData>(emptyCreate);
   const [editTarget, setEditTarget] = useState<Host | null>(null);
   const [editData, setEditData] = useState<HostFormData>(emptyCreate);
-  const ownerProfileOnly = user?.role === 'admin' && editTarget?.role === 'owner';
 
   useEffect(() => {
     if (!authLoading && !user) {
       router.push('/login');
       return;
     }
-    if (user && (user.role !== 'admin' && user.role !== 'owner')) {
+    if (user && user.role !== 'admin') {
       router.push('/host');
       return;
     }
@@ -80,9 +78,8 @@ export default function AccountsPage() {
   };
 
   const openEdit = (host: Host) => {
-    if(host.role!=='host'&&host.role!=='admin'&&host.role!=='owner'){setError('Role tidak valid.');return;}
-    if(user?.role !== 'admin' && user?.role !== 'owner') return;
-    if(user.role === 'admin' && host.role !== 'host' && host.role !== 'owner' && host.id !== user.id) return;
+    if(host.role!=='host'&&host.role!=='admin'){setError('Role tidak valid.');return;}
+    if(user?.role !== 'admin') return;
     setError(null);
     setEditData({
       name: host.name,
@@ -99,7 +96,7 @@ export default function AccountsPage() {
     if (!editTarget) return;
     setError(null);
     setSuccess(null);
-    const payload: Record<string, unknown> = ownerProfileOnly ? {name: editData.name, email: editData.email} : {
+    const payload: Record<string, unknown> = {
       name: editData.name,
       username: editData.username,
       email: editData.email,
@@ -107,7 +104,7 @@ export default function AccountsPage() {
       role: editData.role,
     };
     if (editData.password) {
-      if (ownerProfileOnly && !confirm('Reset password Owner? Semua sesi login Owner yang lama akan dicabut.')) return;
+      if (!confirm('Reset password akun ini? Semua sesi login lama akan dicabut.')) return;
       payload.password = editData.password;
     }
     const res = await updateHost(editTarget.id, payload);
@@ -187,7 +184,7 @@ export default function AccountsPage() {
       )}
 
       <div className="admin-metric-grid grid gap-3">
-        {[['Total akun',hosts.length],['Host aktif',hosts.filter(h=>h.role==='host'&&h.active&&!h.archived).length],['Admin',hosts.filter(h=>h.role==='admin'&&!h.archived).length],['Owner',hosts.filter(h=>h.role==='owner'&&!h.archived).length],['Nonaktif / arsip',hosts.filter(h=>!h.active||h.archived).length]].map(([label,value])=><Card key={label}><CardContent className="p-4"><p className="text-xs text-muted-foreground">{label}</p><p className="mt-2 font-mono text-xl font-semibold">{loading?'--':value}</p></CardContent></Card>)}
+        {[['Total akun',hosts.length],['Host aktif',hosts.filter(h=>h.role==='host'&&h.active&&!h.archived).length],['Admin',hosts.filter(h=>h.role==='admin'&&!h.archived).length],['Nonaktif / arsip',hosts.filter(h=>!h.active||h.archived).length]].map(([label,value])=><Card key={label}><CardContent className="p-4"><p className="text-xs text-muted-foreground">{label}</p><p className="mt-2 font-mono text-xl font-semibold">{loading?'--':value}</p></CardContent></Card>)}
       </div>
       <Card>
         <CardHeader className="flex flex-wrap items-center justify-between gap-3">
@@ -195,13 +192,13 @@ export default function AccountsPage() {
           <Badge variant="secondary">{filtered.length} akun</Badge>
         </CardHeader>
         <CardContent className="p-0">
-          <div className="flex flex-wrap gap-2 border-b border-border p-4"><Input aria-label="Cari akun" placeholder="Cari nama, username, email" value={search} onChange={e=>setSearch(e.target.value)} className="w-full sm:w-72" /><select aria-label="Filter akun" value={accountStatus} onChange={e=>setAccountStatus(e.target.value)} className="h-10 rounded-lg border border-input bg-background px-3 text-sm"><option value="all">Semua akun</option><option value="active">Aktif</option><option value="inactive">Nonaktif</option><option value="archived">Arsip</option><option value="host">Host</option><option value="admin">Admin</option><option value="owner">Owner</option></select><span className="self-center text-xs text-muted-foreground">Detail operasional tersedia di halaman Host Live.</span></div>
+          <div className="flex flex-wrap gap-2 border-b border-border p-4"><Input aria-label="Cari akun" placeholder="Cari nama, username, email" value={search} onChange={e=>setSearch(e.target.value)} className="w-full sm:w-72" /><select aria-label="Filter akun" value={accountStatus} onChange={e=>setAccountStatus(e.target.value)} className="h-10 rounded-lg border border-input bg-background px-3 text-sm"><option value="all">Semua akun</option><option value="active">Aktif</option><option value="inactive">Nonaktif</option><option value="archived">Arsip</option><option value="host">User / Host</option><option value="admin">Admin</option></select><span className="self-center text-xs text-muted-foreground">Detail operasional tersedia di halaman Host Live.</span></div>
           <div className="overflow-x-auto">
             <HostTable accountMode
               hosts={hostsPager.pagedItems}
               loading={loading}
-              canEdit={h=>user?.role==='owner'||(user?.role==='admin'&&(h.role==='host'||h.role==='owner'||h.id===user.id))}
-              canChangeStatus={h=>h.role!=='owner'&&h.id!==user?.id&&(user?.role==='owner'||h.role==='host')}
+              canEdit={()=>user?.role==='admin'}
+              canChangeStatus={h=>user?.role==='admin'&&h.id!==user.id}
               onEdit={openEdit}
               onToggleActive={handleToggleActive}
               onDelete={handleDelete}
@@ -255,11 +252,10 @@ export default function AccountsPage() {
                   onChange={(e) => setCreateData({ ...createData, role: e.target.value as HostFormData['role'] })}
                   className="flex h-10 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
                 >
-                  <option value="host">Host</option>
+                  <option value="host">User / Host</option>
                   <option value="admin">Admin</option>
-                  <option value="owner" disabled={user?.role !== 'owner' && !canBootstrapOwner}>Owner</option>
                 </select>
-                <p className="text-xs text-muted-foreground">Host bertugas live, Admin mengelola operasional, Owner memantau bisnis. Admin dapat menambah Admin atau Host; Owner pertama dapat dibuat oleh Admin.</p>
+                <p className="text-xs text-muted-foreground">Host menjalankan live. Admin mengelola operasional, bisnis, dan akun.</p>
               </div>
               <div className="flex justify-end gap-2 border-t border-border pt-4">
                 <Button type="button" variant="outline" onClick={() => setShowCreateModal(false)}>Batal</Button>
@@ -274,7 +270,7 @@ export default function AccountsPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs" role="dialog" aria-modal="true">
           <Card className="w-full max-w-md shadow-2xl">
             <CardHeader className="flex flex-row items-center justify-between border-b border-border pb-4">
-              <CardTitle>{ownerProfileOnly ? "Ubah Akun Owner" : "Ubah Akun"}</CardTitle>
+              <CardTitle>Ubah Akun</CardTitle>
               <button type="button" onClick={() => setEditTarget(null)} className="rounded-lg p-1 text-muted-foreground hover:bg-accent" aria-label="Tutup">
                 <X className="h-5 w-5" />
               </button>
@@ -287,7 +283,7 @@ export default function AccountsPage() {
               </div>
               <div className="space-y-1.5">
                 <label className="text-sm font-medium text-foreground" htmlFor="edit-username">Username</label>
-                <Input disabled={ownerProfileOnly} id="edit-username" name="username" value={editData.username} onChange={(e) => setEditData({ ...editData, username: e.target.value })} />
+                <Input id="edit-username" name="username" value={editData.username} onChange={(e) => setEditData({ ...editData, username: e.target.value })} />
               </div>
               <div className="space-y-1.5">
                 <label className="text-sm font-medium text-foreground" htmlFor="edit-email">Email</label>
@@ -303,22 +299,21 @@ export default function AccountsPage() {
                   id="edit-role"
                   name="role"
                   value={editData.role}
-                  disabled={user?.role !== 'owner' || editTarget.role === 'owner'}
+                  disabled={editTarget.id===user?.id}
                   onChange={(e) => setEditData({ ...editData, role: e.target.value as HostFormData['role'] })}
                   className="flex h-10 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
                 >
-                  <option value="host">Host</option>
+                  <option value="host">User / Host</option>
                   <option value="admin">Admin</option>
-                  <option value="owner">Owner</option>
                 </select>
-                <p className="text-xs text-muted-foreground">{ownerProfileOnly ? "Admin dapat mengubah nama, email, dan password Owner. Username, role, status, dan 2FA tetap dilindungi." : "Mengubah role akan memaksa user login ulang."}</p>
+                <p className="text-xs text-muted-foreground">Mengubah role akan memaksa akun login ulang.</p>
               </div>
               <label className="flex items-center gap-2 text-sm font-medium text-foreground">
                 <input
                   id="edit-active"
                   name="active"
                   type="checkbox"
-                  disabled={editTarget.role==='owner'||editTarget.id===user?.id}
+                  disabled={editTarget.id===user?.id}
                   checked={editData.active}
                   onChange={(e) => setEditData({ ...editData, active: e.target.checked })}
                   className="h-4 w-4 rounded border-input text-primary focus:ring-ring"

@@ -1,6 +1,8 @@
 import {requireAdmin,ok,fail} from '@/lib/http';
 import {getPool,type RowDataPacket} from '@/lib/db';
 import {buildOrderQuery} from '@/lib/admin-orders';
+import { isContentScope } from '@/lib/content-source';
+
 import {jakartaDate} from '@/lib/time';
 import {analysisPlan,assembleAnalysis,analysisSummary,type AnalysisMode} from '@/lib/data-analysis';
 export const runtime='nodejs';
@@ -11,6 +13,7 @@ export async function GET(req:Request){
  const p=new URL(req.url).searchParams,today=jakartaDate(),y=Number(today.slice(0,4));
  const mode=(p.get('mode')??'monthly') as AnalysisMode,month=p.get('month')??today.slice(0,7),year=Number(p.get('year')??y),startYear=Number(p.get('startYear')??y-4),endYear=Number(p.get('endYear')??y);
  const studioId=p.get('studioId')??'',hostId=p.get('hostId')??'';
+ const source=p.get('source')??'all';if(!isContentScope(source))return fail('Jenis konten tidak valid.',400);
  if(studioId.length>64||hostId.length>64)return fail('Filter tidak valid.',400);
  let plan:ReturnType<typeof analysisPlan>;try{plan=analysisPlan(mode,month,year,startYear,endYear,today)}catch{return fail('Periode tidak valid. Maksimal 10 tahun.',400)}
  const conn=await getPool().getConnection();
@@ -19,9 +22,9 @@ export async function GET(req:Request){
   const expression=mode==='daily'?'order_date':mode==='monthly'?'LEFT(order_date,7)':'LEFT(order_date,4)';
   const valid="LOWER(TRIM(payment_status)) <> 'tidak memenuhi syarat'";
   const select=' SELECT '+expression+' AS bucket_key, COUNT(*) AS orders, SUM(NOT('+valid+')) AS tms, SUM('+valid+') AS valid_orders, COALESCE(SUM(CASE WHEN '+valid+' THEN gmv ELSE 0 END),0) AS gmv, COALESCE(SUM(CASE WHEN '+valid+' THEN commission ELSE 0 END),0) AS commission';
-  const q=buildOrderQuery({month,from:plan.from,to:plan.to,mode:'all',studioId,hostId,attribution:'',search:'',date:'',page:1,size:1});
-  const sql=hostId?q.cte+select+' FROM attributed'+q.filter+' GROUP BY bucket_key':select+' FROM tiktok_orders WHERE order_date BETWEEN ? AND ?'+(studioId?' AND studio_id=?':'')+' GROUP BY bucket_key';
-  const params=hostId?q.params:[plan.from,plan.to,...(studioId?[studioId]:[])];
+  const q=buildOrderQuery({month,source,from:plan.from,to:plan.to,mode:'all',studioId,hostId,attribution:'',search:'',date:'',page:1,size:1});
+  const sql=q.cte+select+' FROM attributed'+q.filter+' GROUP BY bucket_key';
+  const params=q.params;
   const [raw]=await conn.query<RowDataPacket[]>(sql,params);
   const [studios]=await conn.query<RowDataPacket[]>('SELECT id,name FROM studios ORDER BY name,id');
   const [hosts]=await conn.query<RowDataPacket[]>("SELECT host_id AS id,MAX(host_name) AS name FROM sessions GROUP BY host_id ORDER BY name,id");

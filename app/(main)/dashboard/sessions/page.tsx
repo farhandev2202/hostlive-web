@@ -33,9 +33,6 @@ export default function SessionsPage() {
   const [editTarget, setEditTarget] = useState<Session | null>(null);
   const [editData, setEditData] = useState({
     viewers: '',
-    gmv: '',
-    commission: '',
-    closings: '',
     note: '',
     verified: false,
   });
@@ -53,11 +50,7 @@ export default function SessionsPage() {
     startTime: '',
     endTime: '',
     viewers: '',
-    gmv: '',
-    commission: '',
-    closings: '',
     note: '',
-    verified: true,
   });
   const [filterStatus, setFilterStatus] = useState<string>('');
   const [search, setSearch] = useState('');
@@ -77,7 +70,7 @@ export default function SessionsPage() {
       router.push('/login');
       return;
     }
-    if (user && (user.role !== 'admin' && user.role !== 'owner')) {
+    if (user && (user.role !== 'admin')) {
       router.push('/host');
       return;
     }
@@ -88,7 +81,7 @@ export default function SessionsPage() {
   }, [fetchError]);
 
   useEffect(() => {
-    if ((user?.role !== 'admin' && user?.role !== 'owner')) return;
+    if ((user?.role !== 'admin')) return;
     getHosts()
       .then((res) => {
         if (res.ok) {
@@ -139,6 +132,8 @@ export default function SessionsPage() {
       setError('Jam selesai harus lebih besar dari jam mulai.');
       return;
     }
+    const viewers = parseCount(manual.viewers);
+    if (viewers === null) { setError('Isi viewers dengan bilangan bulat non-negatif.'); return; }
     if (saving) return;
     setSaving(true);
     const res = await createManualSession({
@@ -147,12 +142,8 @@ export default function SessionsPage() {
       date: manual.date,
       startTime: manual.startTime,
       endTime: manual.endTime,
-      viewers: manual.viewers || '0',
-      gmv: manual.gmv || '0',
-      commission: manual.commission || '0',
-      closings: manual.closings || '0',
+      viewers,
       note: manual.note || undefined,
-      verified: manual.verified,
     });
     setSaving(false);
     if (res.ok) {
@@ -166,11 +157,7 @@ export default function SessionsPage() {
         startTime: '',
         endTime: '',
         viewers: '',
-        gmv: '',
-        commission: '',
-        closings: '',
         note: '',
-        verified: true,
       });
       await refetch();
     } else {
@@ -209,9 +196,6 @@ export default function SessionsPage() {
   const openEdit = (session: Session) => {
     setEditData({
       viewers: session.viewers?.toString() || '',
-      gmv: session.gmv?.toString() || '',
-      commission: session.commission?.toString() || '',
-      closings: session.closings?.toString() || '',
       note: session.note || '',
       verified: session.verified,
     });
@@ -224,18 +208,12 @@ export default function SessionsPage() {
     setError(null);
     setSuccess(null);
     const viewers = parseCount(editData.viewers);
-    const gmv = parseCount(editData.gmv);
-    const commission = parseCount(editData.commission);
-    const closings = parseCount(editData.closings);
-    if (viewers === null || gmv === null || commission === null || closings === null) {
-      setError('Isi semua angka dengan benar - bilangan bulat non-negatif.');
+    if (viewers === null) {
+      setError('Isi viewers dengan bilangan bulat non-negatif.');
       return;
     }
     const data = {
       viewers,
-      gmv,
-      commission,
-      closings,
       note: editData.note || undefined,
       verified: editData.verified,
     };
@@ -389,24 +367,10 @@ export default function SessionsPage() {
             </CardHeader>
             <CardContent className="space-y-4 pt-5">
               {error && <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                {([
-                  ['viewers', 'Viewers'],
-                  ['gmv', 'GMV (Rp)'],
-                  ['commission', 'Komisi (Rp)'],
-                  ['closings', 'Closing'],
-                ] as const).map(([key, label]) => (
-                  <div className="space-y-1.5" key={key}>
-                    <label htmlFor={`e-${key}`} className="text-sm font-medium text-foreground">{label}</label>
-                    <Input
-                      id={`e-${key}`}
-                      type="text"
-                      inputMode="numeric"
-                      value={editData[key]}
-                      onChange={(e) => setEditData({ ...editData, [key]: e.target.value })}
-                    />
-                  </div>
-                ))}
+              <Input label="Viewers" id="e-viewers" type="text" inputMode="numeric" value={editData.viewers} onChange={e=>setEditData({...editData,viewers:e.target.value})}/>
+              <div className="rounded-lg border border-border bg-muted/40 p-3 text-xs text-muted-foreground">
+                <p>Hasil dari Excel (tidak dapat diedit manual)</p>
+                <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">{([['GMV',editTarget.gmv],['Komisi',editTarget.commission],['Closing',editTarget.closings]] as const).map(([label,value])=><div key={label}><span>{label}</span><strong className="block break-words text-sm text-foreground">{value===null?'Belum tersedia':(label==='Closing'?'':'Rp ')+value.toLocaleString('id-ID')}</strong></div>)}</div>
               </div>
 
               <div className="space-y-1.5">
@@ -528,26 +492,8 @@ export default function SessionsPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-                {([
-                  ['viewers', 'Viewers'],
-                  ['gmv', 'GMV (Rp)'],
-                  ['commission', 'Komisi (Rp)'],
-                  ['closings', 'Closing'],
-                ] as const).map(([key, label]) => (
-                  <div className="space-y-1.5" key={key}>
-                    <label htmlFor={`m-${key}`} className="text-sm font-medium text-foreground">{label}</label>
-                    <Input
-                      id={`m-${key}`}
-                      type="text"
-                      inputMode="numeric"
-                      value={manual[key]}
-                      onChange={(e) => setManual({ ...manual, [key]: e.target.value })}
-                      placeholder="0"
-                    />
-                  </div>
-                ))}
-              </div>
+              <Input label="Viewers" id="m-viewers" type="text" inputMode="numeric" value={manual.viewers} onChange={e=>setManual({...manual,viewers:e.target.value})} placeholder="0"/>
+              <p className="rounded-lg border border-border bg-muted/40 p-3 text-xs text-muted-foreground">GMV, komisi dan closing diisi otomatis setelah import Excel dan pencocokan order. Sesi baru belum terverifikasi.</p>
 
               <div className="space-y-1.5">
                 <label htmlFor="m-note" className="text-sm font-medium text-foreground">Catatan (opsional)</label>
@@ -559,16 +505,6 @@ export default function SessionsPage() {
                   placeholder="Mis. app host error, input manual oleh admin"
                 />
               </div>
-
-              <label className="flex items-center gap-2 text-sm font-medium text-foreground">
-                <input
-                  type="checkbox"
-                  checked={manual.verified}
-                  onChange={(e) => setManual({ ...manual, verified: e.target.checked })}
-                  className="h-4 w-4 rounded border-input text-primary focus:ring-ring"
-                />
-                <span>Tandai langsung terverifikasi</span>
-              </label>
 
               <div className="flex justify-end gap-2 border-t border-border pt-4">
                 <Button type="button" variant="outline" onClick={() => setShowManual(false)}>

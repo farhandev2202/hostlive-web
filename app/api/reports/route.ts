@@ -107,7 +107,7 @@ export async function GET(req: Request) {
   const targetSessions = targets.reduce((acc, t) => acc + Number(t.target_sessions || 0), 0);
 
   if (format === 'csv') {
-    if ((r.user.role !== 'admin' && r.user.role !== 'owner')) return fail('Akses ditolak.', 403);
+    if ((r.user.role !== 'admin')) return fail('Akses ditolak.', 403);
     const csv = buildMonthlyReportCsv(month, perHost);
     return new Response(csv, {
       headers: {
@@ -118,7 +118,7 @@ export async function GET(req: Request) {
   }
 
   if (format === 'xlsx') {
-    if ((r.user.role !== 'admin' && r.user.role !== 'owner')) return fail('Akses ditolak.', 403);
+    if ((r.user.role !== 'admin')) return fail('Akses ditolak.', 403);
     const { products, stores } = await loadProductStore(month);
     const workbook = new ExcelJS.Workbook();
     workbook.creator = 'Hostlive';
@@ -222,7 +222,7 @@ export async function GET(req: Request) {
     });
   }
 
-  if ((r.user.role !== 'admin' && r.user.role !== 'owner')) {
+  if ((r.user.role !== 'admin')) {
     return ok({
       month,
       leaderboard: backupLeaderboard(all, month),

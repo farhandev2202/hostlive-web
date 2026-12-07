@@ -94,13 +94,13 @@ export default function UnmatchedOrdersPage() {
       router.push('/login');
       return;
     }
-    if (user && (user.role !== 'admin' && user.role !== 'owner')) {
+    if (user && (user.role !== 'admin')) {
       router.push('/host');
     }
   }, [user, authLoading, router]);
 
   useEffect(() => {
-    if ((user?.role === 'admin' || user?.role === 'owner')) {
+    if ((user?.role === 'admin')) {
       getStudios(true).then((res) => {
         if (res.ok) setStudios(res.studios as StudioOption[]);
       });
@@ -108,7 +108,7 @@ export default function UnmatchedOrdersPage() {
   }, [user]);
 
   const fetchUnmatched = useCallback(async () => {
-    if (!user || (user.role !== 'admin' && user.role !== 'owner')) return;
+    if (!user || (user.role !== 'admin')) return;
     setLoading(true);
     setError(null);
     try {
