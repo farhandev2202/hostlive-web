@@ -5,22 +5,28 @@ import {Button} from '@/components/ui/button';
 import {Input} from '@/components/ui/input';
 import {fetchApi} from '@/lib/api-service';
 import {fmtDate,hhmm} from '@/lib/time';
+import {SessionWorkChoice} from '@/components/SessionWorkChoice';
+import {suggestedChoiceRange,validChoiceSlot,type SessionWorkChoice as WorkChoice} from '@/lib/session-work-plan';
 import {actualInput,parseActualInput,slotMinute} from '@/lib/session-correction-form';
 import type {Session} from '@/features/sessions/types';
 type WindowInfo={slotStart:number;slotEnd:number;startedAt:number;endedAt:number|null};
 type Preview={before:WindowInfo&{hostName:string;studioName:string;gmv:number|null;commission:number|null;closings:number|null;verified:boolean};after:WindowInfo&{hostName:string;studioName:string;gmv:string|null;commission:string|null;closings:number|null};linked:number;added:number;unlinked:number;preservedOther:number};
-type Props={session:Session;hosts:{id:string;name:string}[];studios:{id:string;name:string;active:boolean}[];onClose:()=>void;onSaved:()=>void|Promise<void>;onResultEdit:()=>void};
+type Props={session:Session;hosts:{id:string;name:string}[];studios:{id:string;name:string;active?:boolean;workChoicesByDate?:Record<string,WorkChoice[]>}[];onClose:()=>void;onSaved:()=>void|Promise<void>;onResultEdit:()=>void};
 const money=(v:number|string|null)=>v===null?'Belum tersedia':'Rp '+BigInt(v).toLocaleString('id-ID');
 const selectClass='h-10 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:ring-2 focus-visible:ring-ring';
 export function SessionCorrectionDialog({session:s,hosts,studios,onClose,onSaved,onResultEdit}:Props){
- const [form,setForm]=useState({hostId:s.hostId,studioId:s.studioId,slotStart:hhmm(s.slotStart),slotEnd:hhmm(s.slotEnd),startedAt:actualInput(s.startedAt),endedAt:actualInput(s.endedAt??s.startedAt),reason:''});
+ const [form,setForm]=useState({hostId:s.hostId,studioId:s.studioId,slotStart:hhmm(s.slotStart),slotEnd:hhmm(s.slotEnd),startedAt:actualInput(s.startedAt),endedAt:actualInput(s.endedAt??s.startedAt),reason:'',workChoice:''});
+ const choices=studios.find(st=>st.id===form.studioId)?.workChoicesByDate?.[s.date]??[];
  const [review,setReview]=useState<{preview:Preview;key:string}|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  const pending=useRef(false);
- function change(k:keyof typeof form,v:string){setForm(f=>({...f,[k]:v}));setReview(null);setError('')}
+ function change(k:keyof typeof form,v:string){setForm(f=>({...f,[k]:v,...(k==='studioId'?{workChoice:''}:{})}));setReview(null);setError('')}
  async function submit(apply:boolean){
   if(pending.current||apply&&!review)return;
   const slotStart=slotMinute(form.slotStart),slotEnd=slotMinute(form.slotEnd),startedAt=parseActualInput(form.startedAt,s.startedAt),endedAt=parseActualInput(form.endedAt,s.endedAt??s.startedAt);
   if(slotStart===null||slotEnd===null||slotStart>=slotEnd||startedAt===null||endedAt===null||startedAt>=endedAt||form.reason.trim().length<5||form.reason.trim().length>300){setError('Isi jam yang valid, waktu selesai setelah mulai, dan alasan minimal 5 karakter.');return}
+  const selected=choices.find(c=>c.key===form.workChoice);
+  if(form.workChoice&&(!selected||!validChoiceSlot(selected,slotStart,slotEnd))){setError("Jam slot tidak sesuai opsi jam kerja.");return}
+  if(!form.workChoice&&(form.studioId!==s.studioId||slotStart!==s.slotStart||slotEnd!==s.slotEnd)){setError("Pilih opsi jam kerja untuk perubahan studio atau slot.");return}
   pending.current=true;setBusy(true);setError('');
   try{
    const res=await fetchApi<{preview:Preview;key:string}>('/api/admin/session-correction/'+encodeURIComponent(s.id),{method:'POST',body:JSON.stringify({...form,slotStart,slotEnd,startedAt,endedAt,action:apply?'apply':'preview',key:review?.key})});
@@ -37,6 +43,7 @@ export function SessionCorrectionDialog({session:s,hosts,studios,onClose,onSaved
     <label className="space-y-1 text-sm font-medium">Host<select className={selectClass} value={form.hostId} disabled={busy} onChange={e=>change('hostId',e.target.value)}>{!hosts.some(h=>h.id===s.hostId)&&<option value={s.hostId}>{s.hostName} (lama)</option>}{hosts.map(h=><option key={h.id} value={h.id}>{h.name}</option>)}</select></label>
     <label className="space-y-1 text-sm font-medium">Studio<select className={selectClass} value={form.studioId} disabled={busy} onChange={e=>change('studioId',e.target.value)}>{!studios.some(st=>st.id===s.studioId&&st.active)&&<option value={s.studioId}>{s.studioName} (lama)</option>}{studios.filter(st=>st.active).map(st=><option key={st.id} value={st.id}>{st.name}</option>)}</select></label>
    </div>
+   <SessionWorkChoice id="correction-work-choice" choices={choices} value={form.workChoice} disabled={busy} allowRecorded onChange={key=>{const c=choices.find(x=>x.key===key);if(!c){change("workChoice","");return}const range=suggestedChoiceRange(c,slotMinute(form.slotStart),slotMinute(form.slotEnd));setForm(f=>({...f,workChoice:key,slotStart:hhmm(range.start),slotEnd:hhmm(range.end)}));setReview(null);setError("")}}/>
    <fieldset className="space-y-2"><legend className="text-sm font-semibold">Jam slot (WIB)</legend><div className="grid grid-cols-2 gap-3"><Input label="Mulai" id="correction-slot-start" value={form.slotStart} placeholder="08:00" maxLength={5} required disabled={busy} onChange={e=>change('slotStart',e.target.value)}/><Input label="Selesai" id="correction-slot-end" value={form.slotEnd} placeholder="09:00" maxLength={5} required disabled={busy} onChange={e=>change('slotEnd',e.target.value)}/></div><p className="text-xs text-muted-foreground">Untuk papan slot. Gunakan 24:00 jika berakhir tepat tengah malam.</p></fieldset>
    <fieldset className="space-y-2"><legend className="text-sm font-semibold">Waktu live aktual (WIB)</legend><div className="grid gap-3 sm:grid-cols-2"><Input label="Mulai live" id="correction-actual-start" type="datetime-local" step={1} required value={form.startedAt} disabled={busy} onChange={e=>change('startedAt',e.target.value)}/><Input label="Stop live" id="correction-actual-end" type="datetime-local" step={1} required value={form.endedAt} disabled={busy} onChange={e=>change('endedAt',e.target.value)}/></div><p className="text-xs text-muted-foreground">Pencocokan order Excel mengikuti waktu aktual. Jika hanya salah host, biarkan jam tetap.</p><Button type="button" variant="outline" size="sm" disabled={busy} onClick={alignActual}>Samakan waktu aktual dengan jam slot</Button></fieldset>
    <Input label="Alasan koreksi" required minLength={5} maxLength={300} value={form.reason} disabled={busy} onChange={e=>change('reason',e.target.value)} placeholder="Contoh: Host yang tercatat salah"/>

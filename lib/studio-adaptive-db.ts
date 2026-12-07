@@ -3,6 +3,7 @@ import {parseDailyRevision,type DailyOperation,type DailyRevision} from './studi
 import {campaignDay,defaultWorkOperation,type WorkRules} from './studio-work-options';
 import {workVersions,versionFor} from './studio-work-db';
 import type {StudioRules} from './studio-config';
+import {sessionWorkChoices,type SessionWorkChoice} from './session-work-plan';
 
 export const adaptiveSchema=[
  `CREATE TABLE IF NOT EXISTS studio_daily_modes (
@@ -43,8 +44,8 @@ export async function attachDailyOperations<T extends StudioRules>(studios:T[],d
   return {...studio,...(rules?{workRules:rules}:{}),...(dailyOperation?{dailyOperation}:{})};
  });
 }
-export async function attachDailyCalendar<T extends StudioRules>(studios:T[],month:string):Promise<(T&{dailyOperations:DailyOperation[]})[]>{
+export async function attachDailyCalendar<T extends StudioRules>(studios:T[],month:string):Promise<(T&{dailyOperations:DailyOperation[];workChoicesByDate:Record<string,SessionWorkChoice[]>})[]>{
  const first=month+'-01',count=new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5,7)),0)).getUTCDate(),last=month+'-'+String(count).padStart(2,'0');
  const [versions,history]=await Promise.all([workVersions(last),historyBetween(first,last)]);
- return studios.map(s=>{const dailyOperations:DailyOperation[]=[];for(let i=1;i<=count;i++){const date=month+'-'+String(i).padStart(2,'0'),operation=operationFor(s,date,versionFor(versions.get(s.id),date)?.rules,history.get(s.id+'|'+date)??[]);if(operation)dailyOperations.push(operation)}return {...s,dailyOperations}});
+ return studios.map(s=>{const dailyOperations:DailyOperation[]=[],workChoicesByDate:Record<string,SessionWorkChoice[]>={};for(let i=1;i<=count;i++){const date=month+'-'+String(i).padStart(2,'0'),rules=versionFor(versions.get(s.id),date)?.rules,operation=operationFor(s,date,rules,history.get(s.id+'|'+date)??[]);if(operation)dailyOperations.push(operation);workChoicesByDate[date]=sessionWorkChoices({...s,workRules:rules,dailyOperation:operation},date)}return {...s,dailyOperations,workChoicesByDate}});
 }

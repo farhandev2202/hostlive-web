@@ -149,6 +149,7 @@ export async function createManualSession(data: {
   date: string;
   startTime: string;
   endTime: string;
+  workChoice?:string;
   viewers: number;
   note?: string;
 }) {

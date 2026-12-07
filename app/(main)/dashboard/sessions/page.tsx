@@ -11,7 +11,10 @@ import { parseCount } from '@/lib/validate';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useSessions } from '@/features/sessions/hooks/useSessions';
 import { SessionTable } from '@/features/sessions/components/SessionTable';
-import { SlotBoard } from '@/features/sessions/components/SlotBoard';
+import { SlotBoard,type SlotBoardStudio } from '@/features/sessions/components/SlotBoard';
+import {SessionWorkChoice} from '@/components/SessionWorkChoice';
+import {choiceForRange,suggestedChoiceRange,validChoiceSlot} from '@/lib/session-work-plan';
+import {slotMinute} from '@/lib/session-correction-form';
 import {SessionCorrectionDialog} from '@/components/SessionCorrectionDialog';
 import type { Session } from '@/features/sessions/types';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -41,7 +44,7 @@ export default function SessionsPage() {
   const { month: filterMonth } = useMonth();
   const [showManual, setShowManual] = useState(false);
   const [hosts, setHosts] = useState<Array<{ id: string; name: string }>>([]);
-  const [studios, setStudios] = useState<Array<{ id: string; name: string; openHour: number; closeHour: number; dates24h: string[]; active: boolean; dailyOperations?:import("@/lib/studio-adaptive").DailyOperation[] }>>([]);
+  const [studios, setStudios] = useState<SlotBoardStudio[]>([]);
   const [boardFrom, setBoardFrom] = useState(() => `${jakartaMonth()}-01`);
   const [boardTo, setBoardTo] = useState(() => monthEnd(jakartaMonth()));
   const [boardDate, setBoardDate] = useState(() => jakartaDate());
@@ -54,6 +57,9 @@ export default function SessionsPage() {
     viewers: '',
     note: '',
   });
+  const [manualChoice,setManualChoice]=useState('');
+  const manualChoices=studios.find(s=>s.id===manual.studioId)?.workChoicesByDate?.[manual.date]??[];
+  const manualSelected=manualChoices.find(c=>c.key===manualChoice)??(!manualChoice&&manual.startTime&&manual.endTime?choiceForRange(manualChoices,slotMinute(manual.startTime),slotMinute(manual.endTime)):undefined);
   const [filterStatus, setFilterStatus] = useState<string>('');
   const [search, setSearch] = useState('');
   const [filterStudio, setFilterStudio] = useState(params.get('studioId') || '');
@@ -106,6 +112,7 @@ export default function SessionsPage() {
               closeHour: Number(s.closeHour ?? 22),
               dates24h: s.dates24h || [],
               dailyOperations:s.dailyOperations??[],
+              workChoicesByDate:s.workChoicesByDate??{},config:s.config,campaigns:s.campaigns??[],allowedHostIds:s.allowedHostIds??null,
               active: Boolean(s.active),
             })),
           );
@@ -131,6 +138,8 @@ export default function SessionsPage() {
       setError('Host, studio, tanggal, jam mulai, dan jam selesai wajib diisi.');
       return;
     }
+    const start=slotMinute(manual.startTime),end=slotMinute(manual.endTime);
+    if(start===null||end===null||!manualSelected||!validChoiceSlot(manualSelected,start,end)){setError("Pilih opsi jam kerja dan jam sesi yang sesuai.");return}
     if (manual.endTime <= manual.startTime) {
       setError('Jam selesai harus lebih besar dari jam mulai.');
       return;
@@ -145,6 +154,7 @@ export default function SessionsPage() {
       date: manual.date,
       startTime: manual.startTime,
       endTime: manual.endTime,
+      workChoice:manualSelected.key,
       viewers,
       note: manual.note || undefined,
     });
@@ -153,6 +163,7 @@ export default function SessionsPage() {
       setSuccess('Sesi manual berhasil disimpan.');
       setShowManual(false);
       setBoardDate(manual.date);
+      setManualChoice("");
       setManual({
         hostId: '',
         studioId: '',
@@ -263,7 +274,7 @@ export default function SessionsPage() {
             <option value="selesai">Selesai</option>
             <option value="unverified">Belum diverifikasi</option>
           </select>
-          <Button type="button" onClick={() => {setManual(m=>({...m,date:jakartaDate().startsWith(filterMonth)?jakartaDate():filterMonth+"-01"}));setError(null);setShowManual(true);}}>
+          <Button type="button" onClick={() => {setManualChoice("");setManual({hostId:"",studioId:"",date:jakartaDate().startsWith(filterMonth)?jakartaDate():filterMonth+"-01",startTime:"",endTime:"",viewers:"",note:""});setError(null);setShowManual(true);}}>
             <Plus className="mr-1.5 h-4 w-4" />
             Input Sesi Manual
           </Button>
@@ -314,7 +325,7 @@ export default function SessionsPage() {
         onToChange={setBoardTo}
         onDateChange={setBoardDate}
         onEditSession={setCorrectionTarget}
-        onAddSession={(studioId,date,start,end)=>{setManual({hostId:"",studioId,date,startTime:hhmm(start),endTime:hhmm(end),viewers:"",note:""});setError(null);setShowManual(true)}}
+        onAddSession={(studioId,date,start,end,flexible)=>{const options=studios.find(s=>s.id===studioId)?.workChoicesByDate?.[date]??[];setManualChoice(choiceForRange(options,start,end,flexible)?.key??"");setManual({hostId:"",studioId,date,startTime:hhmm(start),endTime:hhmm(end),viewers:"",note:""});setError(null);setShowManual(true)}}
       />
 
       <Card id="session-list" className="scroll-mt-32">
@@ -373,6 +384,7 @@ export default function SessionsPage() {
             </CardHeader>
             <CardContent className="space-y-4 pt-5">
               {error && <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
+              <p className="text-xs text-muted-foreground">Jam dalam WIB (HH:MM), 24:00 untuk akhir tengah malam. Pilihan hanya berlaku pada sesi manual ini.</p>
               <Input label="Viewers" id="e-viewers" type="text" inputMode="numeric" value={editData.viewers} onChange={e=>setEditData({...editData,viewers:e.target.value})}/>
               <div className="rounded-lg border border-border bg-muted/40 p-3 text-xs text-muted-foreground">
                 <p>Hasil dari Excel (tidak dapat diedit manual)</p>
@@ -456,7 +468,7 @@ export default function SessionsPage() {
                   <select
                     id="m-studio"
                     value={manual.studioId}
-                    onChange={(e) => setManual({ ...manual, studioId: e.target.value })}
+                    onChange={(e) => {setManualChoice("");setManual({...manual,studioId:e.target.value,startTime:"",endTime:""})}}
                     className="flex h-10 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
                   >
                     <option value="">Pilih studio…</option>
@@ -473,15 +485,16 @@ export default function SessionsPage() {
                     value={manual.date}
                     min={`${filterMonth}-01`}
                     max={monthEnd(filterMonth)}
-                    onChange={(e) => setManual({ ...manual, date: e.target.value })}
+                    onChange={(e) => {setManualChoice("");setManual({...manual,date:e.target.value,startTime:"",endTime:""})}}
                   />
                 </div>
-                <div className="grid grid-cols-2 gap-3">
+                <div className="sm:col-span-2"><SessionWorkChoice id="manual-work-choice" choices={manualChoices} value={manualSelected?.key??""} disabled={saving||!manual.studioId} onChange={key=>{setManualChoice(key);const c=manualChoices.find(x=>x.key===key);if(c){const range=suggestedChoiceRange(c,slotMinute(manual.startTime),slotMinute(manual.endTime));setManual(m=>({...m,startTime:hhmm(range.start),endTime:hhmm(range.end)}))}}}/></div>
+                <div className="grid grid-cols-2 gap-3 sm:col-span-2">
                   <div className="space-y-1.5">
                     <label htmlFor="m-start" className="text-sm font-medium text-foreground">Jam Mulai</label>
                     <Input
                       id="m-start"
-                      type="time"
+                      type="text" maxLength={5} placeholder="08:00"
                       value={manual.startTime}
                       onChange={(e) => setManual({ ...manual, startTime: e.target.value })}
                     />
@@ -490,7 +503,7 @@ export default function SessionsPage() {
                     <label htmlFor="m-end" className="text-sm font-medium text-foreground">Jam Selesai</label>
                     <Input
                       id="m-end"
-                      type="time"
+                      type="text" maxLength={5} placeholder="09:00 atau 24:00"
                       value={manual.endTime}
                       onChange={(e) => setManual({ ...manual, endTime: e.target.value })}
                     />

@@ -2,11 +2,14 @@ import assert from 'node:assert/strict';
 import {getPool,query,type RowDataPacket} from '../lib/db';
 import {prepareSessionCorrection,applySessionCorrection,CorrectionError} from '../lib/session-correction-db';
 import type {Host} from '../lib/types';
+import {sessionWorkChoices} from '../lib/session-work-plan';
 async function main(){
  if(process.env.NODE_ENV==='production'||!['localhost','127.0.0.1','::1'].includes(process.env.DB_HOST||'127.0.0.1')||process.env.DB_NAME!=='hostlive')throw Error('Local hostlive only.');
  const [db]=await query<RowDataPacket>('SELECT DATABASE() AS db');assert.equal(db.db,'hostlive');
  const conn=await getPool().getConnection();
  const definitions={
+ studio_work_rules:'studio_id VARCHAR(64),effective_date CHAR(10),rules_json JSON',
+ studio_daily_modes:'id BIGINT AUTO_INCREMENT PRIMARY KEY,studio_id VARCHAR(64),date CHAR(10),effective_min INT,revision_json JSON',
  hosts:'id VARCHAR(64) PRIMARY KEY,name VARCHAR(60),initials VARCHAR(4),role VARCHAR(10),active INT,archived INT',
  studios:'id VARCHAR(64) PRIMARY KEY,name VARCHAR(40),active INT,archived INT,allowed_hosts_json JSON,config_json JSON,open_hour INT,close_hour INT,dates_24h_json JSON,sort_order INT',
  sessions:'id VARCHAR(64) PRIMARY KEY,host_id VARCHAR(64),owner_uid VARCHAR(64),host_name VARCHAR(60),host_initials VARCHAR(4),studio_id VARCHAR(64),studio_name VARCHAR(40),date CHAR(10),slot_start INT,slot_end INT,flexible_session INT,started_at BIGINT,ended_at BIGINT NULL,viewers BIGINT,gmv BIGINT,commission BIGINT,closings BIGINT,status VARCHAR(30),verified INT,cover_of VARCHAR(64) NULL,covers_host_name VARCHAR(60) NULL,note VARCHAR(500) NULL',
@@ -29,6 +32,8 @@ async function main(){
   await conn.execute("INSERT INTO order_adjustments VALUES ('old','session-a','host-a','2001-02'),('keep','session-a','host-a','2001-02')");
   const input={hostId:'host-b',studioId:'studio-a',slotStart:480,slotEnd:540,startedAt:at(480),endedAt:at(540),reason:'Salah host'};
   const actor={id:'admin-a',name:'Admin'} as Host;
+  // Existing same-studio overlap (early start in following slot) must not prevent changing the owner.
+  await conn.execute("INSERT INTO sessions VALUES ('adjacent','host-c','host-c','C','C','studio-a','Studio A',?,540,600,0,?,?,0,NULL,NULL,NULL,'selesai',0,NULL,NULL,NULL)",[date,at(539),at(600)]);
   await conn.beginTransaction();
   const hostOnly=await prepareSessionCorrection(conn,'session-a',input);
   assert.equal(hostOnly.preview.linked,2);assert.equal(hostOnly.preview.added,0);assert.equal(hostOnly.preview.unlinked,0);
@@ -36,6 +41,9 @@ async function main(){
   const [h]=await conn.query<RowDataPacket[]>("SELECT host_id,owner_uid,gmv,verified FROM sessions WHERE id='session-a'");
   assert.equal(h[0].host_id,'host-b');assert.equal(h[0].owner_uid,'host-b');assert.equal(Number(h[0].gmv),120);assert.equal(Number(h[0].verified),0);
   await conn.rollback();
+  await conn.execute("UPDATE sessions SET host_id='host-b' WHERE id='adjacent'");
+  await conn.beginTransaction();await assert.rejects(()=>prepareSessionCorrection(conn,'session-a',input),(e:unknown)=>e instanceof CorrectionError&&e.message.includes('Host B'));await conn.rollback();
+  await conn.execute("DELETE FROM sessions WHERE id='adjacent'");
   await conn.beginTransaction();
   const changed=await prepareSessionCorrection(conn,'session-a',{...input,startedAt:at(500)});
   assert.equal(changed.preview.added,2);assert.equal(changed.preview.unlinked,1);assert.equal(changed.preview.preservedOther,1);assert.equal(changed.totals.gmv,'150');assert.equal(changed.totals.closings,2);
@@ -47,6 +55,15 @@ async function main(){
   assert.equal(adjust[0].host_id,'host-b');assert.equal(adjust[1].host_id,null);
   const [audit]=await conn.query<RowDataPacket[]>('SELECT COUNT(*) AS n FROM audit_log');assert.equal(Number(audit[0].n),1);
   await conn.rollback();
+  // Selected historical work option is validated on the same transaction connection.
+  const option={id:'short',name:'Middle',open:480,close:1020,duration:null,hostCount:1,hostSelectable:true};
+  await conn.execute('INSERT INTO studio_work_rules VALUES (?,?,?)',['studio-a',date,JSON.stringify({defaultId:'short',options:[option]})]);
+  const workChoice=sessionWorkChoices({id:'studio-a',openHour:6,closeHour:22,dates24h:[],allowedHostIds:null,workRules:{defaultId:'short',options:[option]}},date)[0].key;
+  await conn.beginTransaction();
+  const selected=await prepareSessionCorrection(conn,'session-a',{...input,workChoice,slotEnd:600});
+  assert.equal(selected.next.flexible,true);await applySessionCorrection(conn,selected,actor);
+  const [updated]=await conn.query<RowDataPacket[]>("SELECT flexible_session,slot_end FROM sessions WHERE id='session-a'");assert.equal(Number(updated[0].flexible_session),1);assert.equal(Number(updated[0].slot_end),600);await conn.rollback();
+  await conn.beginTransaction();await assert.rejects(()=>prepareSessionCorrection(conn,'session-a',{...input,workChoice:'invalid'}),(e:unknown)=>e instanceof CorrectionError&&e.message.includes('opsi jam kerja'));await conn.rollback();
   await conn.execute("INSERT INTO month_report_status VALUES ('2001-02','final')");
   await conn.beginTransaction();await assert.rejects(()=>prepareSessionCorrection(conn,'session-a',input),(e:unknown)=>e instanceof CorrectionError&&e.message.includes('final'));await conn.rollback();
   await conn.execute("INSERT INTO sessions VALUES ('backup','host-b','host-a','B','B','studio-a','Studio A',?,480,540,0,?,?,0,NULL,NULL,NULL,'selesai',0,'session-a','A',NULL)",[date,at(480),at(540)]);

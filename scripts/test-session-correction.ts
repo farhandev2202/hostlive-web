@@ -15,6 +15,13 @@ const other={...before,id:'session-b',hostId:'host-b',studioId:'studio-b',slotSt
 assert.equal(correctionConflicts(next,[before,other]),false);
 assert.equal(correctionConflicts({...next,endedAt:day+541*60000},[other]),true);
 assert.equal(correctionConflicts(next,[{...other,studioId:next.studioId,hostId:'host-c',slotStart:510,startedAt:day+510*60000}]),true);
+// Regression: a host-only correction must not revalidate existing studio overlaps.
+const early={...other,id:'adjacent',hostId:'host-c',studioId:before.studioId,startedAt:day+539*60000};
+assert.equal(correctionConflicts(next,[early],before),false);
+assert.equal(correctionConflicts(next,[{...early,hostId:next.hostId}],before),true);
+assert.equal(correctionConflicts({...next,endedAt:day+541*60000},[early],before),true);
+assert.equal(correctionConflicts({...next,studioId:'studio-b'},[{...early,studioId:'studio-b'}],before),true);
+assert.equal(correctionConflicts({...next,slotEnd:541},[{...early,startedAt:day+540*60000}],before),true);
 const orders=[{id:'keep',studioId:'studio-a',sessionId:'session-a',orderAt:day+490*60000,orderDate:date},{id:'old',studioId:'studio-a',sessionId:'session-a',orderAt:day+470*60000,orderDate:date},{id:'new',studioId:'studio-a',sessionId:null,orderAt:day+520*60000,orderDate:date},{id:'boundary',studioId:'studio-a',sessionId:null,orderAt:day+540*60000,orderDate:date},{id:'other',studioId:'studio-a',sessionId:'session-b',orderAt:day+525*60000,orderDate:date}];
 const hostOnly=planCorrectionOrders(before,next,orders);
 assert.deepEqual(hostOnly.map(x=>[x.id,x.sessionId]),[['keep','session-a'],['old','session-a'],['new',null],['boundary',null],['other','session-b']]);

@@ -16,15 +16,25 @@ export function parseSessionCorrection(body:Record<string,unknown>,date:string,n
  if(!integer(startedAt,day-600000,day+86399999)||!integer(endedAt,startedAt+1,Math.min(now,day+172800000))||endedAt-startedAt>86400000)return null;
  return {hostId,studioId,slotStart,slotEnd,startedAt,endedAt,reason};
 }
-export function correctionConflicts(next:CorrectionWindow,others:CorrectionWindow[]){
- return others.some(s=>{
-  if(s.id===next.id)return false;
-  const related=s.hostId===next.hostId||s.studioId===next.studioId&&!s.coverOf;
-  if(!related)return false;
+/** A correction must not introduce a conflict. Historical overlap in an unchanged
+ * resource and time window is not a reason to reject a host-only correction. */
+export function findCorrectionConflict<T extends CorrectionWindow>(next:CorrectionWindow,others:T[],before?:CorrectionWindow){
+ const sameWindow=!!before&&before.date===next.date&&before.slotStart===next.slotStart&&before.slotEnd===next.slotEnd&&before.startedAt===next.startedAt&&before.endedAt===next.endedAt&&!!before.flexible===!!next.flexible;
+ const checkHost=!sameWindow||before?.hostId!==next.hostId;
+ const checkStudio=!sameWindow||before?.studioId!==next.studioId;
+ for(const s of others){
+  if(s.id===next.id)continue;
+  const host=checkHost&&s.hostId===next.hostId;
+  const studio=checkStudio&&s.studioId===next.studioId&&!s.coverOf;
+  if(!host&&!studio)continue;
   const nominal=s.date===next.date&&s.slotStart<occupiedSlotEnd(next)&&occupiedSlotEnd(s)>next.slotStart;
   const actual=next.endedAt!==null&&s.startedAt<next.endedAt&&(s.endedAt===null||s.endedAt>next.startedAt);
-  return nominal||actual;
- });
+  if(nominal||actual)return {session:s,resource:host?'host' as const:'studio' as const};
+ }
+ return null;
+}
+export function correctionConflicts(next:CorrectionWindow,others:CorrectionWindow[],before?:CorrectionWindow){
+ return findCorrectionConflict(next,others,before)!==null;
 }
 /** Keep historical assignments on host/slot-only edits. For actual time/studio changes,
  * remove only invalid links to the edited session, and add eligible unassigned orders.

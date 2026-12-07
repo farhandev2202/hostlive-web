@@ -2,6 +2,11 @@ import { randomBytes } from 'node:crypto';
 import type { RowDataPacket } from 'mysql2/promise';
 import { query, execute, isDuplicateKey } from '@/lib/db';
 import { requireAdmin, ok, fail, readJson } from '@/lib/http';
+import {attachDailyOperations} from '@/lib/studio-adaptive-db';
+import {sessionWorkChoices,validChoiceSlot,choiceForRange} from '@/lib/session-work-plan';
+import {mapStudio} from '@/lib/mappers';
+import {primaryAllowed} from '@/lib/studio-config';
+import {slotMinute} from '@/lib/session-correction-form';
 import { loadSessionById } from '@/lib/queries';
 import { isValidDate } from '@/lib/time';
 import {occupiedSlotEnd} from '@/lib/studio-adaptive';
@@ -12,13 +17,7 @@ import { writeAudit } from '@/lib/audit';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
-
-function toMinutes(value: unknown): number | null {
-  if (typeof value !== 'string' || !TIME_RE.test(value)) return null;
-  const [h, m] = value.split(':').map(Number);
-  return h * 60 + m;
-}
+function toMinutes(value: unknown): number | null {return typeof value==='string'?slotMinute(value):null}
 
 /**
  * Input sesi manual oleh admin — dipakai saat host tidak bisa start/stop dari app
@@ -54,12 +53,17 @@ export async function POST(req: Request) {
   if (host.role!=='host'||host.archived || !host.active) return fail('Host tidak aktif/arsip.', 400);
 
   const studioRows = await query<RowDataPacket>(
-    'SELECT id, name, active FROM studios WHERE id = ? LIMIT 1',
+    'SELECT * FROM studios WHERE id = ? LIMIT 1',
     [studioId],
   );
   const studio = studioRows[0];
   if (!studio) return fail('Studio tidak ditemukan.', 404);
-  if(!studio.active)return fail('Studio tidak aktif.',409);
+  if(!studio.active||studio.archived)return fail('Studio tidak aktif.',409);
+  const [rules]=await attachDailyOperations([mapStudio(studio)],date);
+  if(!primaryAllowed(rules,hostId))return fail('Host tidak diizinkan di studio ini.',403);
+  const choices=sessionWorkChoices(rules,date);
+  const choice=typeof body.workChoice==='string'?choices.find(c=>c.key===body.workChoice):choiceForRange(choices,slotStart,slotEnd);
+  if(!choice||!validChoiceSlot(choice,slotStart,slotEnd))return fail('Jam sesi tidak sesuai opsi jam kerja. Muat ulang pilihan.',409);
 
   const openRows = await query<RowDataPacket>(
     "SELECT id FROM sessions WHERE host_id = ? AND status IN ('berjalan','menunggu_hasil') LIMIT 1",
@@ -96,8 +100,9 @@ export async function POST(req: Request) {
   const note = parseNote(body.note);
   // New sessions remain unverified so Excel can supply sales results.
   const verified = 0;
-  const startedAt = Date.parse(`${date}T${body.startTime}:00+07:00`);
-  const endedAt = Date.parse(`${date}T${body.endTime}:00+07:00`);
+  const day=Date.parse(date+'T00:00:00+07:00');
+  const startedAt=day+slotStart*60000,endedAt=day+slotEnd*60000;
+  if(endedAt>Date.now())return fail('Sesi manual hanya untuk sesi yang sudah selesai.',400);
   if (!Number.isFinite(startedAt) || !Number.isFinite(endedAt)) {
     return fail('Tanggal/jam tidak valid.', 400);
   }
@@ -109,9 +114,9 @@ export async function POST(req: Request) {
     await execute(
       `INSERT INTO sessions
          (id, host_id, owner_uid, host_name, host_initials, studio_id, studio_name,
-          date, slot_start, slot_end, started_at, ended_at, viewers, gmv, commission,
+          date, slot_start, slot_end, flexible_session, started_at, ended_at, viewers, gmv, commission,
           closings, status, verified, note)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, 'selesai', ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, 'selesai', ?, ?)`,
       [
         id,
         host.id,
@@ -123,6 +128,7 @@ export async function POST(req: Request) {
         date,
         slotStart,
         slotEnd,
+        choice.duration===null?1:0,
         startedAt,
         endedAt,
         viewers,
@@ -143,7 +149,7 @@ export async function POST(req: Request) {
     entityType: 'session',
     entityId: id,
     summary: `Input sesi manual: ${host.name} · ${date} ${body.startTime}-${body.endTime} (${studio.name})`,
-    after: { hostId, studioId, date, slotStart, slotEnd, viewers, verified, note },
+    after: { hostId, studioId, date, slotStart, slotEnd, workChoice:choice, viewers, verified, note },
   });
 
   return ok({ session: await loadSessionById(id) });
