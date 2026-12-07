@@ -1,11 +1,11 @@
 "use client";
 
 import { useMemo } from 'react';
-import { CalendarRange, Radio } from 'lucide-react';
+import { CalendarRange, Radio, Pencil } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
-import { hhmm } from '@/lib/time';
+import { hhmm, jakartaDate, jakartaMinutes } from '@/lib/time';
 import {adaptivePlan,occupiedSlotEnd,type DailyOperation} from '@/lib/studio-adaptive';
 import type { Session } from '../types';
 
@@ -15,6 +15,7 @@ export interface SlotBoardStudio {
   openHour: number;
   closeHour: number;
   dates24h?: string[];
+  active?:boolean;
   dailyOperations?:DailyOperation[];
 }
 
@@ -39,6 +40,8 @@ interface SlotBoardProps {
   onFromChange: (value: string) => void;
   onToChange: (value: string) => void;
   onDateChange: (value: string) => void;
+  onEditSession?: (session:Session)=>void;
+  onAddSession?: (studioId:string,date:string,start:number,end:number)=>void;
 }
 
 function shiftDate(date: string, days: number): string {
@@ -69,7 +72,7 @@ export function SlotBoard({
   date,
   onFromChange,
   onToChange,
-  onDateChange,
+  onDateChange,onEditSession,onAddSession,
 }: SlotBoardProps) {
   const dates = useMemo(() => datesBetween(from, to), [from, to]);
 
@@ -244,6 +247,7 @@ export function SlotBoard({
                 />
               </div>
 
+              <p className="text-xs text-muted-foreground">Klik slot terisi atau nama sesi untuk mengedit. Slot kosong yang sudah lewat dapat diisi manual.</p>
               {studios.map((studio) => {
                 const studioSessions = daySessions.filter((s) => s.studioId === studio.id);
                 const hours=boardBlocks(studio,date,studioSessions);
@@ -260,20 +264,24 @@ export function SlotBoard({
                     <div className="operational-slot-grid">
                       {hours.map((slotStart) => {
                         const slotEnd = slotStart + 30;
-                        const match = studioSessions.find(
-                          (s) => s.slotStart < slotEnd && occupiedSlotEnd(s) > slotStart,
-                        );
+                        const matches=studioSessions.filter(s=>s.slotStart<slotEnd&&occupiedSlotEnd(s)>slotStart);
+                        const match=matches[0];
+                        const editable=matches.length===1&&match?.status==="selesai"&&!!onEditSession;
+                        const canAdd=!match&&studio.active!==false&&!!onAddSession&&slotEnd<1440&&(date<jakartaDate()||date===jakartaDate()&&slotEnd<=jakartaMinutes());
                         const label = hhmm(slotStart);
                         const live = match?.status === 'berjalan';
                         const timeLabel = match
                           ? `${String(Math.floor(match.slotStart / 60)).padStart(2, '0')}:${String(match.slotStart % 60).padStart(2, '0')}–${hhmm(occupiedSlotEnd(match))}`
                           : `${label}`;
                         return (
-                          <div
+                          <button type="button"
                             key={slotStart}
+                            disabled={!editable&&!canAdd&&matches.length<2}
+                            onClick={()=>{if(matches.length>1){const summary=document.getElementById("session-choice-"+studio.id);if(summary?.parentElement instanceof HTMLDetailsElement)summary.parentElement.open=true;summary?.focus()}else if(editable)onEditSession?.(match);else if(canAdd)onAddSession?.(studio.id,date,slotStart,slotEnd)}}
+                            aria-label={matches.length>1?label+" beberapa sesi, lihat daftar":match?timeLabel+" "+match.hostName+(editable?", edit sesi":", sesi belum selesai"):label+(canAdd?", tambah sesi manual":", kosong")}
                             title={match ? `${timeLabel} — ${match.hostName} (${match.status})` : `${label} — kosong`}
                             className={cn(
-                              'flex h-8 items-center justify-center rounded-[4px] border font-mono text-[10px] tabular-nums transition-colors',
+                              'flex min-h-9 items-center justify-center rounded-[4px] border font-mono text-[10px] tabular-nums transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default',editable||canAdd?'hover:border-primary hover:bg-accent cursor-pointer':'',
                               live
                                 ? 'border-signal/40 bg-signal/10 font-semibold text-signal'
                                 : match
@@ -281,11 +289,12 @@ export function SlotBoard({
                                   : 'border-dashed border-border/80 text-muted-foreground hover:border-foreground/25',
                             )}
                           >
-                            {label}
-                          </div>
+                            {label}{matches.length>1?" · "+matches.length:""}
+                          </button>
                         );
                       })}
                     </div>
+                    {!!studioSessions.length&&<details className="mt-2 rounded-md border border-border px-3 py-2"><summary id={"session-choice-"+studio.id} tabIndex={0} className="cursor-pointer text-xs font-medium">{studioSessions.length} sesi pada tanggal ini</summary><div className="mt-2 divide-y divide-border">{[...studioSessions].sort((a,b)=>a.slotStart-b.slotStart).map(s=><div key={s.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm"><span><strong>{s.hostName}</strong> <span className="text-xs text-muted-foreground">{hhmm(s.slotStart)}–{hhmm(occupiedSlotEnd(s))} · {s.status==="selesai"?"Selesai":s.status==="berjalan"?"Live":"Menunggu hasil"}</span></span>{s.status==="selesai"&&onEditSession&&<button type="button" onClick={()=>onEditSession(s)} className="flex items-center gap-1 rounded border border-border px-2 py-1 text-xs hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"><Pencil className="size-3"/> Edit</button>}</div>)}</div></details>}
                   </div>
                 );
               })}

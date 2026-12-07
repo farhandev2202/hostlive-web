@@ -12,6 +12,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useSessions } from '@/features/sessions/hooks/useSessions';
 import { SessionTable } from '@/features/sessions/components/SessionTable';
 import { SlotBoard } from '@/features/sessions/components/SlotBoard';
+import {SessionCorrectionDialog} from '@/components/SessionCorrectionDialog';
 import type { Session } from '@/features/sessions/types';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -31,6 +32,7 @@ export default function SessionsPage() {
   const params = useSearchParams();
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [editTarget, setEditTarget] = useState<Session | null>(null);
+  const [correctionTarget,setCorrectionTarget]=useState<Session|null>(null);
   const [editData, setEditData] = useState({
     viewers: '',
     note: '',
@@ -311,6 +313,8 @@ export default function SessionsPage() {
         onFromChange={setBoardFrom}
         onToChange={setBoardTo}
         onDateChange={setBoardDate}
+        onEditSession={setCorrectionTarget}
+        onAddSession={(studioId,date,start,end)=>{setManual({hostId:"",studioId,date,startTime:hhmm(start),endTime:hhmm(end),viewers:"",note:""});setError(null);setShowManual(true)}}
       />
 
       <Card id="session-list" className="scroll-mt-32">
@@ -336,7 +340,7 @@ export default function SessionsPage() {
               onSelectAll={(checked) => {
                 setSelectedIds(prev=>{const next=new Set(prev);for(const s of sessionsPager.pagedItems.filter(s=>s.status==="selesai"&&!s.coverOf&&!s.verified)){if(checked)next.add(s.id);else next.delete(s.id);}return next;});
               }}
-              onEdit={openEdit}
+              onEdit={setCorrectionTarget}
             />
           </div>
           {!loading && (
@@ -352,6 +356,7 @@ export default function SessionsPage() {
         </CardContent>
       </Card>
 
+      {correctionTarget&&<SessionCorrectionDialog key={correctionTarget.id} session={correctionTarget} hosts={hosts} studios={studios} onClose={()=>setCorrectionTarget(null)} onSaved={async()=>{setSuccess("Sesi berhasil dikoreksi. Periksa verifikasi dan pesanan luar jam jika ada.");setSelectedIds(new Set());await refetch()}} onResultEdit={()=>{openEdit(correctionTarget);setCorrectionTarget(null)}}/>}
       {editTarget && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs" role="dialog" aria-modal="true">
           <Card className="w-full max-w-lg shadow-2xl">

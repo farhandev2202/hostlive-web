@@ -86,7 +86,7 @@ export function SessionTable({
                     variant="outline"
                     size="sm"
                     onClick={() => onEdit(s)}
-                    aria-label={`Koreksi hasil sesi ${s.hostName}`}
+                    aria-label={`Edit sesi ${s.hostName}`}
                   >
                     <Edit3 className="h-3.5 w-3.5" />
                   </Button>
@@ -225,8 +225,8 @@ export function SessionTable({
                       variant="outline"
                       size="sm"
                       onClick={() => onEdit(s)}
-                      title="Koreksi hasil"
-                      aria-label={`Koreksi hasil sesi ${s.hostName}`}
+                      title="Edit sesi"
+                      aria-label={`Edit sesi ${s.hostName}`}
                     >
                       <Edit3 className="h-4 w-4" />
                     </Button>
