@@ -1,5 +1,6 @@
 import type { Host, Session, Studio } from './types';
 import { jakartaDate, jakartaMinutes } from './time';
+import {occupiedSlotEnd} from './studio-adaptive';
 import {buildStudioPlan,mayStart,backupAllowed,slotAllows,type PlannedSlot} from './studio-config';
 
 type Fail = { ok: false; status: number; err: string };
@@ -41,7 +42,7 @@ export function validateStartSession(opts: {
   );
   if (busy) return deny(busyMsg);
 
-  const slotUsed = sessions.some((s) => !s.coverOf && s.studioId === studio.id && s.date === today && s.slotStart < slot.end && s.slotEnd > slot.start);
+  const slotUsed = sessions.some((s) => !s.coverOf && s.studioId === studio.id && s.date === today && s.slotStart < slot.end && occupiedSlotEnd(s) > slot.start);
   if (slotUsed) return deny(busyMsg);
 
   return pass;

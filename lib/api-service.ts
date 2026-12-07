@@ -95,10 +95,10 @@ export async function getSessions(scope: 'own' | 'running' | 'open' | 'all' = 'o
   return fetchApi<{ sessions: any[] }>(`/api/sessions?${params}`);
 }
 
-export async function startSession(studioId: string, slotStart: number) {
+export async function startSession(studioId: string, slotStart: number, slotEnd?:number,workKey?:string) {
   return fetchApi<{ session: any }>('/api/sessions', {
     method: 'POST',
-    body: JSON.stringify({ action: 'start', studioId, slotStart }),
+    body: JSON.stringify({ action: 'start', studioId, slotStart, slotEnd,workKey }),
   });
 }
 
@@ -197,9 +197,9 @@ export async function deleteHost(id: string) {
 }
 
 // Studios
-export async function getStudios(all = false) {
+export async function getStudios(all = false,month?:string) {
   const params = all ? '?all=1' : '';
-  return fetchApi<{ studios: any[] }>(`/api/studios${params}`);
+  return fetchApi<{ studios: any[] }>(`/api/studios?all=${all?1:0}${month?'&month='+encodeURIComponent(month):''}`);
 }
 
 export async function createStudio(data: Record<string, any>) {

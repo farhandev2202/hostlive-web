@@ -8,7 +8,11 @@ import { createStudio, updateStudio, getHosts,fetchApi } from '@/lib/api-service
 import { useRouter } from 'next/navigation';
 import { useStudios } from '@/features/studios/hooks/useStudios';
 import {CampaignEditor} from '@/components/CampaignEditor';
+import { StudioWorkOptions } from '@/components/StudioWorkOptions';
 import { StudioRulesEditor } from '@/components/StudioRulesEditor';
+import {StudioDialog} from '@/components/StudioDialog';
+import {changeDateList} from '@/lib/studio-form-ui';
+import {hhmm,fmtDate} from '@/lib/time';
 import {defaultStudioConfig,type StudioConfig} from '@/lib/studio-config';
 import { StudioTable } from '@/features/studios/components/StudioTable';
 import type { Studio } from '@/features/studios/types';
@@ -39,7 +43,10 @@ export default function StudiosPage() {
   const [editTarget, setEditTarget] = useState<Studio | null>(null);
   const [config,setConfig]=useState<StudioConfig>(defaultStudioConfig);
   const [campaignStudio,setCampaignStudio]=useState<Studio|null>(null);
+  const [workStudio,setWorkStudio]=useState<Studio|null>(null);
   const [saving,setSaving]=useState(false);
+  const [restrictHosts,setRestrictHosts]=useState(false);
+  const [specialDate,setSpecialDate]=useState('');
   const [formData, setFormData] = useState({
     id: '',
     name: '',
@@ -94,7 +101,7 @@ export default function StudiosPage() {
   };
 
   const openCreate = () => {
-    resetForm();
+    resetForm();setError(null);setRestrictHosts(false);setSpecialDate('');
     setConfig(defaultStudioConfig());
     const maxOrder = studios.reduce((m, s) => Math.max(m, s.sortOrder), 0);
     setFormData((f) => ({ ...f, sortOrder: maxOrder + 1 }));
@@ -102,6 +109,7 @@ export default function StudiosPage() {
   };
 
   const openEdit = (studio: Studio) => {
+    setError(null);setRestrictHosts(studio.allowedHostIds!==null);setSpecialDate('');
     setConfig(studio.config??defaultStudioConfig());
     setFormData({
       id: studio.id,
@@ -122,22 +130,24 @@ export default function StudiosPage() {
       .map((s) => s.trim())
       .filter(Boolean);
 
+  const validateForm=()=>{if(formData.name.trim().length<2||formData.name.trim().length>40){setError('Nama studio harus 2–40 karakter.');return false}if(formData.openHour>=formData.closeHour){setError('Jam tutup harus setelah jam buka.');return false}if(restrictHosts&&!formData.allowedHostIds.length){setError('Pilih minimal satu host, atau pilih Semua host.');return false}return true};
   const handleCreate = async () => {
     setError(null);
     setSuccess(null);
-    if(saving)return;setSaving(true);
+    if(saving||!validateForm())return;setSaving(true);
     const res = await createStudio({
       config,
       name: formData.name,
       openHour: formData.openHour,
       closeHour: formData.closeHour,
       dates24h: parseDates(formData.dates24h),
-      allowedHostIds: formData.allowedHostIds.length > 0 ? formData.allowedHostIds : null,
+      allowedHostIds: restrictHosts ? formData.allowedHostIds : null,
     });
     setSaving(false);
     if (res.ok) {
       setSuccess(`Studio ${formData.name} berhasil dibuat.`);
       setShowCreateModal(false);
+      setWorkStudio({id:res.id,name:formData.name.trim(),openHour:formData.openHour,closeHour:formData.closeHour,allowedHostIds:restrictHosts?formData.allowedHostIds:null,dates24h:parseDates(formData.dates24h),active:true,sortOrder:formData.sortOrder,config});
       await refetch();
     } else {
       setError(res.err);
@@ -148,14 +158,14 @@ export default function StudiosPage() {
     if (!editTarget) return;
     setError(null);
     setSuccess(null);
-    if(saving)return;setSaving(true);
+    if(saving||!validateForm())return;setSaving(true);
     const res = await updateStudio(editTarget.id, {
       config,
       name: formData.name,
       openHour: formData.openHour,
       closeHour: formData.closeHour,
       dates24h: parseDates(formData.dates24h),
-      allowedHostIds: formData.allowedHostIds.length > 0 ? formData.allowedHostIds : null,
+      allowedHostIds: restrictHosts ? formData.allowedHostIds : null,
       active: formData.active,
       order: formData.sortOrder,
     });
@@ -205,7 +215,7 @@ export default function StudiosPage() {
             <span className="font-medium text-foreground">Studio</span>
           </div>
           <h1 className="text-[26px] font-semibold leading-tight tracking-tight text-foreground">Manajemen Studio</h1>
-          <p className="text-sm text-muted-foreground">Atur ruang studio, jam operasional, jadwal 24 jam, dan izin host.</p>
+          <p className="text-sm text-muted-foreground">Atur studio, jam kerja dan campaign.</p>
         </div>
 
         <Button type="button" onClick={openCreate}>
@@ -252,134 +262,33 @@ export default function StudiosPage() {
             <StudioTable
               studios={filtered}
               loading={loading}
-              onEdit={openEdit} onManage={manageStudio} onCampaign={setCampaignStudio} busy={saving}
+              onEdit={openEdit} onManage={manageStudio} onCampaign={setCampaignStudio} onWorkOptions={setWorkStudio} busy={saving}
             />
           </div>
         </CardContent>
       </Card>
 
+      {workStudio&&<StudioWorkOptions key={workStudio.id} studio={workStudio} onClose={()=>setWorkStudio(null)} onSaved={refetch}/> }
+
       {campaignStudio&&<CampaignEditor studio={campaignStudio} onClose={()=>setCampaignStudio(null)} onSaved={refetch}/>}
-      {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs" role="dialog" aria-modal="true">
-          <Card className="max-h-[90vh] w-full max-w-3xl overflow-y-auto shadow-2xl">
-            <CardHeader className="flex flex-row items-center justify-between border-b border-border pb-4">
-              <CardTitle>{editTarget ? 'Ubah Studio' : 'Tambah Studio Baru'}</CardTitle>
-              <button
-                type="button"
-                onClick={() => {
-                  setShowCreateModal(false);
-                  setEditTarget(null);
-                }}
-                className="rounded-lg p-1 text-muted-foreground hover:bg-accent"
-                aria-label="Tutup"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </CardHeader>
-            <CardContent className="space-y-4 pt-5">
-              <div className="space-y-1.5">
-                <label className="text-sm font-medium text-foreground" htmlFor="studio-name">Nama Studio</label>
-                <Input
-                  id="studio-name"
-                  name="name"
-                  value={formData.name}
-                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                  placeholder="Contoh: Elektronik"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-1.5">
-                  <label className="text-sm font-medium text-foreground" htmlFor="studio-open">Jam Buka (0-23)</label>
-                  <Input
-                    id="studio-open"
-                    name="openHour"
-                    type="number"
-                    min={0}
-                    max={23}
-                    value={formData.openHour}
-                    onChange={(e) => setFormData({ ...formData, openHour: Number(e.target.value) })}
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <label className="text-sm font-medium text-foreground" htmlFor="studio-close">Jam Tutup (1-24)</label>
-                  <Input
-                    id="studio-close"
-                    name="closeHour"
-                    type="number"
-                    min={1}
-                    max={24}
-                    value={formData.closeHour}
-                    onChange={(e) => setFormData({ ...formData, closeHour: Number(e.target.value) })}
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="text-sm font-medium text-foreground" htmlFor="studio-dates">Tanggal 24 Jam (pisahkan koma)</label>
-                <Input
-                  id="studio-dates"
-                  name="dates24h"
-                  value={formData.dates24h}
-                  onChange={(e) => setFormData({ ...formData, dates24h: e.target.value })}
-                  placeholder="2026-11-11, 2026-12-12"
-                />
-              </div>
-
-              <div className="space-y-2">
-                <span className="text-sm font-medium text-foreground">
-                  Host yang Diizinkan (kosongkan = semua host boleh)
-                </span>
-                <div className="grid max-h-40 grid-cols-2 gap-2 overflow-y-auto rounded-lg border border-border p-3">
-                  {hosts.map((h) => (
-                    <label key={h.id} className="flex items-center gap-2 text-sm text-foreground">
-                      <input
-                        id={`studio-allowed-${h.id}`}
-                        name="allowedHostIds"
-                        type="checkbox"
-                        checked={formData.allowedHostIds.includes(h.id)}
-                        onChange={() => toggleAllowedHost(h.id)}
-                        className="h-4 w-4 rounded border-input text-primary focus:ring-ring"
-                      />
-                      <span className="truncate">{h.name}</span>
-                    </label>
-                  ))}
-                </div>
-              </div>
-
-              <StudioRulesEditor config={config} onChange={setConfig} hosts={hosts} open={formData.openHour} close={formData.closeHour} allowed={formData.allowedHostIds}/>
-              {error&&<p role="alert" className="text-sm text-destructive">{error}</p>}
-              {editTarget && (
-                <label className="flex items-center gap-2 text-sm font-medium text-foreground">
-                  <input
-                    type="checkbox"
-                    checked={formData.active}
-                    onChange={(e) => setFormData({ ...formData, active: e.target.checked })}
-                    className="h-4 w-4 rounded border-input text-primary focus:ring-ring"
-                  />
-                  <span>Studio Aktif</span>
-                </label>
-              )}
-
-              <div className="flex justify-end gap-2 border-t border-border pt-4">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => {
-                    setShowCreateModal(false);
-                    setEditTarget(null);
-                  }}
-                >
-                  Batal
-                </Button>
-                <Button type="button" disabled={saving} onClick={editTarget ? handleEdit : handleCreate}>
-                  Simpan
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-      )}
+      {isModalOpen&&<StudioDialog title={editTarget?'Edit studio — '+editTarget.name:'Tambah studio'} description={editTarget?'Ubah pengaturan dasar dan akses host.':'Isi pengaturan dasar, lalu atur pilihan jam kerja jika diperlukan.'} busy={saving} onClose={()=>{setShowCreateModal(false);setEditTarget(null);setError(null)}} footer={<><Button type="button" variant="outline" disabled={saving} onClick={()=>{setShowCreateModal(false);setEditTarget(null);setError(null)}}>Batal</Button><Button type="submit" form="studio-basic-form" disabled={saving}>{saving?'Menyimpan...':editTarget?'Simpan perubahan':'Simpan studio'}</Button></>}>
+       <form id="studio-basic-form" className="space-y-5" onSubmit={e=>{e.preventDefault();void (editTarget?handleEdit():handleCreate())}}>
+        {error&&<p role="alert" className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
+        <Input id="studio-name" label="Nama studio" required minLength={2} maxLength={40} value={formData.name} disabled={saving} placeholder="Contoh: Elektronik" onChange={e=>setFormData(f=>({...f,name:e.target.value}))}/>
+        <fieldset className="space-y-2"><legend className="text-sm font-semibold">Jam operasional dasar (WIB)</legend><div className="grid grid-cols-2 gap-3">
+         <label className="space-y-1 text-sm"><span>Jam buka</span><select className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={formData.openHour} disabled={saving} onChange={e=>setFormData(f=>({...f,openHour:Number(e.target.value)}))}>{Array.from({length:24},(_,h)=><option value={h} key={h}>{hhmm(h*60)}</option>)}</select></label>
+         <label className="space-y-1 text-sm"><span>Jam tutup</span><select className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={formData.closeHour} disabled={saving} onChange={e=>setFormData(f=>({...f,closeHour:Number(e.target.value)}))}>{Array.from({length:24},(_,i)=>i+1).map(h=><option value={h} key={h}>{hhmm(h*60)}</option>)}</select></label>
+        </div><p className="text-xs text-muted-foreground">Aturan dasar dipakai jika belum ada opsi jam kerja dan saat campaign.</p></fieldset>
+        <fieldset className="space-y-2"><legend className="text-sm font-semibold">Siapa yang boleh live?</legend><div className="flex flex-wrap gap-4 text-sm"><label className="flex items-center gap-2"><input type="radio" name="host-access" checked={!restrictHosts} disabled={saving} onChange={()=>setRestrictHosts(false)}/> Semua host</label><label className="flex items-center gap-2"><input type="radio" name="host-access" checked={restrictHosts} disabled={saving} onChange={()=>setRestrictHosts(true)}/> Host pilihan</label></div>
+         {restrictHosts&&<div className="grid max-h-40 grid-cols-1 gap-2 overflow-y-auto rounded-md border border-border p-3 sm:grid-cols-2">{hosts.filter(h=>h.active&&!h.archived||formData.allowedHostIds.includes(h.id)).map(h=><label key={h.id} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={formData.allowedHostIds.includes(h.id)} disabled={saving} onChange={()=>toggleAllowedHost(h.id)}/><span>{h.name}{!h.active||h.archived?' (Nonaktif)':''}</span></label>)}{formData.allowedHostIds.filter(id=>!hosts.some(h=>h.id===id)).map(id=><label key={id} className="flex items-center gap-2 text-sm"><input type="checkbox" checked disabled={saving} onChange={()=>toggleAllowedHost(id)}/> Host lama</label>)}{!hosts.length&&!formData.allowedHostIds.length&&<p className="text-xs text-muted-foreground">Belum ada host.</p>}</div>}
+         <p className="text-xs text-muted-foreground">Izin backup diatur terpisah di pengaturan lanjutan.</p>
+        </fieldset>
+        {editTarget&&<label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={formData.active} disabled={saving} onChange={e=>setFormData(f=>({...f,active:e.target.checked}))}/> Studio aktif</label>}
+        <details className="rounded-lg border border-border p-3"><summary className="cursor-pointer text-sm font-medium">Tanggal khusus 24 jam {parseDates(formData.dates24h).length?'('+parseDates(formData.dates24h).length+')':''}</summary><div className="mt-3 space-y-2"><div className="flex flex-wrap items-end gap-2"><div className="min-w-0 flex-1"><Input label="Pilih tanggal" type="date" value={specialDate} disabled={saving} onChange={e=>setSpecialDate(e.target.value)}/></div><Button type="button" variant="outline" disabled={saving||!specialDate} onClick={()=>{setFormData(f=>({...f,dates24h:changeDateList(f.dates24h,specialDate,'add')}));setSpecialDate('')}}>Tambah</Button></div><div className="flex flex-wrap gap-2">{parseDates(formData.dates24h).map(date=><Button key={date} type="button" size="sm" variant="outline" disabled={saving} aria-label={'Hapus tanggal '+fmtDate(date)} onClick={()=>setFormData(f=>({...f,dates24h:changeDateList(f.dates24h,date,'remove')}))}>{fmtDate(date)} <X className="size-3"/></Button>)}</div><p className="text-xs text-muted-foreground">Untuk satu hari penuh. Gunakan Campaign jika waktu mulai dan selesai berbeda.</p></div></details>
+        <details className="rounded-lg border border-border p-3"><summary className="cursor-pointer text-sm font-medium">Pengaturan lanjutan · sesi & backup</summary><div className="mt-3"><StudioRulesEditor config={config} onChange={setConfig} hosts={hosts} open={formData.openHour} close={formData.closeHour} allowed={restrictHosts?formData.allowedHostIds:[]}/></div></details>
+        {editTarget&&<p className="text-xs text-muted-foreground">Opsi jam kerja khusus dan campaign dapat diatur dari daftar studio.</p>}
+       </form>
+      </StudioDialog>}
     </div>
   );
 }

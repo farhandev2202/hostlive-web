@@ -7,10 +7,13 @@ import {ensureHostCenterTables} from '../lib/host-center-db';
 import {ensureSupplierTables} from '../lib/supplier-db';
 import {ensureMonthReportTable} from '../lib/month-report-db';
 import {ensureOperatingFinanceTables} from '../lib/operating-finance-db';
+import {ensureTelegramTables} from '../lib/telegram-db';
+import {ensureAdaptiveTables} from '../lib/studio-adaptive-db';
+import {ensureWorkRules} from '../lib/studio-work-db';
 import {makeBackup,verifyArchive} from '../lib/backup-engine';
 import {readConfig,withBackupLock,archivePath} from '../lib/backup-store';
 import path from 'node:path';
-const VERSION='2026-12-07-content-sales-v5';
+const VERSION='2026-12-07-studio-work-options-v8';
 async function main(){
  const db=process.env.DB_NAME;
  if(!db||!/^[a-zA-Z0-9_]{1,48}$/.test(db))throw Error('Set DB_NAME explicitly.');
@@ -33,7 +36,7 @@ async function main(){
   console.log('Verified backup: '+e.id);
   // Additive, idempotent migrations only. MySQL DDL is not transactional.
   await ensureStudioConfig();await ensureTiktokOrdersTable();await ensureFinanceTables();await ensureHostCenterTables();await ensureSupplierTables();
-  await ensureMonthReportTable();await ensureOperatingFinanceTables();
+  await ensureMonthReportTable();await ensureOperatingFinanceTables();await ensureTelegramTables();await ensureAdaptiveTables();await ensureWorkRules();
   await execute("CREATE TABLE IF NOT EXISTS schema_migrations (version VARCHAR(120) PRIMARY KEY,applied_at BIGINT NOT NULL,backup_id VARCHAR(80) NOT NULL) ENGINE=InnoDB");
   await execute('INSERT IGNORE INTO schema_migrations(version,applied_at,backup_id) VALUES (?,?,?)',[VERSION,Date.now(),e.id]);
   console.log('Migration recorded: '+VERSION);

@@ -7,6 +7,10 @@ import { writeAudit } from '@/lib/audit';
 import {defaultStudioConfig,parseStudioConfig} from '@/lib/studio-config';
 import {ensureStudioConfig,validateAssignedHosts} from '@/lib/studio-config-db';
 import { normalizeDates, normalizeAllowed } from '@/lib/studio-helpers';
+import {attachDailyCalendar} from '@/lib/studio-adaptive-db';
+import {isValidMonth} from '@/lib/time';
+import {workOptionsForHost} from '@/lib/studio-work-options';
+import {primaryAllowed} from '@/lib/studio-config';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -16,7 +20,11 @@ export async function GET(req: Request) {
   if (r.error) return r.error;
   const url = new URL(req.url);
   const all = url.searchParams.get('all') === '1' && (r.user.role === 'admin');
-  return ok({ studios: await loadStudios(all) });
+  const month=url.searchParams.get('month');
+  if(month&&(r.user.role!=='admin'||!isValidMonth(month)))return fail('Periode tidak valid atau akses ditolak.',400);
+  const studios=await loadStudios(all);
+  if(r.user.role==='host'){const user=r.user;return ok({studios:studios.map(s=>({...s,workRules:s.workRules&&primaryAllowed(s,user.id)?{...s.workRules,options:workOptionsForHost(s.workRules)}:undefined,dailyOperation:primaryAllowed(s,user.id)?s.dailyOperation:undefined}))})}
+  return ok({ studios:month?await attachDailyCalendar(studios,month):studios });
 }
 
 export async function POST(req: Request) {

@@ -1,9 +1,11 @@
 import {campaignSlots,supportsCampaign,type Campaign} from './campaign';
+import {adaptivePlan,type DailyOperation} from './studio-adaptive';
+import {campaignDay,type WorkRules} from './studio-work-options';
 export type StudioMode='regular'|'single'|'rotation'|'custom';
 export type Assignment={hostId:string;start:number;end:number;days:number[]};
 export type StudioConfig={mode:StudioMode;duration:number|null;assignments:Assignment[];backup:'all'|'assigned'|'selected';backupIds:string[];rotationPolicy?:'free'|'ordered'};
-export type StudioRules={id:string;openHour:number;closeHour:number;dates24h:string[];allowedHostIds:string[]|null;config?:StudioConfig;campaigns?:Campaign[]};
-export type PlannedSlot={start:number;end:number;hostId:string|null;eligibleHostIds?:string[]};
+export type StudioRules={id:string;openHour:number;closeHour:number;dates24h:string[];allowedHostIds:string[]|null;config?:StudioConfig;campaigns?:Campaign[];dailyOperation?:DailyOperation;workRules?:WorkRules};
+export type PlannedSlot={start:number;end:number;hostId:string|null;eligibleHostIds?:string[];flexible?:boolean;notBefore?:number};
 export const defaultStudioConfig=():StudioConfig=>({mode:'regular',duration:60,assignments:[],backup:'all',backupIds:[],rotationPolicy:'free'});
 export const studioModeLabel=(mode:StudioMode)=>({regular:'Reguler',single:'Middle tunggal',rotation:'Middle rotasi',custom:'Custom'}[mode]);
 const idOk=(v:unknown):v is string=>typeof v==='string'&&/^[a-zA-Z0-9_-]{1,64}$/.test(v);
@@ -44,6 +46,7 @@ function buildRegularPlan(s:StudioRules,date:string):PlannedSlot[]{
  return out;
 }
 export function buildStudioPlan(s:StudioRules,date:string):PlannedSlot[]{
+ if(!campaignDay(s,date)&&s.dailyOperation?.date===date&&s.dailyOperation.enabled)return adaptivePlan(s.dailyOperation,date);
  const normal=buildRegularPlan(s,date),c=s.config||defaultStudioConfig();
  if(!supportsCampaign(c))return normal;
  const byStart=new Map(normal.map(p=>[p.start,p]));for(const start of campaignSlots(s.campaigns??[],date))if(!byStart.has(start))byStart.set(start,{start,end:start+60,hostId:null});return [...byStart.values()].sort((a,b)=>a.start-b.start);
@@ -51,4 +54,4 @@ export function buildStudioPlan(s:StudioRules,date:string):PlannedSlot[]{
 export function slotAllows(slot:PlannedSlot,hostId:string){return slot.eligibleHostIds?slot.eligibleHostIds.includes(hostId):slot.hostId===null||slot.hostId===hostId}
 export function primaryAllowed(s:StudioRules,hostId:string){return s.allowedHostIds===null||s.allowedHostIds.includes(hostId)}
 export function backupAllowed(s:StudioRules,hostId:string){const c=s.config||defaultStudioConfig();return c.backup==='all'||(c.backup==='selected'?c.backupIds.includes(hostId):c.assignments.some(a=>a.hostId===hostId))}
-export function mayStart(slot:PlannedSlot,now:number){return now>=slot.start-10&&now<slot.end}
+export function mayStart(slot:PlannedSlot,now:number){return now>=Math.max(slot.start-10,slot.notBefore??0)&&now<slot.end}

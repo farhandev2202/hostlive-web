@@ -4,6 +4,7 @@ import { query, execute, isDuplicateKey } from '@/lib/db';
 import { requireAdmin, ok, fail, readJson } from '@/lib/http';
 import { loadSessionById } from '@/lib/queries';
 import { isValidDate } from '@/lib/time';
+import {occupiedSlotEnd} from '@/lib/studio-adaptive';
 import { isValidId, parseCount, parseNote, hasManualSalesMetrics } from '@/lib/validate';
 import {withLiveMutation} from '@/lib/live-mutation';
 import { writeAudit } from '@/lib/audit';
@@ -69,27 +70,23 @@ export async function POST(req: Request) {
   }
 
   const overlapStudio = await query<RowDataPacket>(
-    `SELECT id, host_name FROM sessions
-     WHERE studio_id = ? AND date = ? AND cover_of IS NULL
-       AND slot_start < ? AND slot_end > ?
-     LIMIT 1`,
-    [studioId, date, slotEnd, slotStart],
+    `SELECT id,host_name,date,slot_start,slot_end,ended_at,status,flexible_session FROM sessions
+     WHERE studio_id=? AND date=? AND cover_of IS NULL AND slot_start<?`,[studioId,date,slotEnd],
   );
-  if (overlapStudio.length) {
+  const overlaps=(r:RowDataPacket)=>occupiedSlotEnd({date:String(r.date),slotStart:Number(r.slot_start),slotEnd:Number(r.slot_end),endedAt:r.ended_at===null?null:Number(r.ended_at),status:String(r.status),flexible:!!r.flexible_session})>slotStart;
+  const conflict=overlapStudio.find(overlaps);
+  if (conflict) {
     return fail(
-      `Slot studio bertabrakan dengan sesi ${overlapStudio[0].host_name} pada jam tersebut.`,
+      `Slot studio bertabrakan dengan sesi ${conflict.host_name} pada jam tersebut.`,
       409,
     );
   }
 
   const overlapHost = await query<RowDataPacket>(
-    `SELECT id FROM sessions
-     WHERE host_id = ? AND date = ?
-       AND slot_start < ? AND slot_end > ?
-     LIMIT 1`,
-    [hostId, date, slotEnd, slotStart],
+    `SELECT id,date,slot_start,slot_end,ended_at,status,flexible_session FROM sessions
+     WHERE host_id=? AND date=? AND slot_start<?`,[hostId,date,slotEnd],
   );
-  if (overlapHost.length) {
+  if (overlapHost.some(overlaps)) {
     return fail('Host ini sudah punya sesi pada jam tersebut.', 409);
   }
 

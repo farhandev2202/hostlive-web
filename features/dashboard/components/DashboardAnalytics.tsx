@@ -1,5 +1,6 @@
 "use client";
 import {buildStudioPlan} from '@/lib/studio-config';
+import {occupiedSlotEnd} from '@/lib/studio-adaptive';
 
 import {
   CalendarClock,
@@ -51,18 +52,18 @@ export function DashboardAnalytics({ todaySessions, today, studios }: DashboardA
               );
               const hours: number[] = [];
               const step=studioSessionsToday.some(s=>s.slotStart%60||s.slotEnd%60)||studio.config?.duration===30||studio.config?.duration===90||studio.config?.assignments.some(a=>a.start%60||a.end%60)?30:60;
-              const plan=buildStudioPlan({...studio,allowedHostIds:studio.allowedHostIds??null},today);for(const slot of plan)for(let h=slot.start;h<slot.end;h+=step)if(!hours.includes(h))hours.push(h);
+              const plan=buildStudioPlan({...studio,allowedHostIds:studio.allowedHostIds??null},today);for(const slot of [...plan,...studioSessionsToday.map(s=>({start:s.slotStart,end:occupiedSlotEnd(s)}))])for(let h=Math.floor(slot.start/step)*step;h<slot.end;h+=step)if(!hours.includes(h))hours.push(h);hours.sort((a,b)=>a-b);
               return (
                 <div key={studio.id}>
                   <div className="mb-2 flex items-baseline justify-between gap-2">
                     <span className="font-mono text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground">{studio.name}</span>
                     <span className="font-mono text-[10px] uppercase tracking-[0.1em] text-muted-foreground">
-                      {hours.filter(slot => studioSessionsToday.some(s => s.slotStart < slot + step && s.slotEnd > slot)).length} / {hours.length} blok {step}m terisi
+                      {hours.filter(slot => studioSessionsToday.some(s => s.slotStart < slot + step && occupiedSlotEnd(s) > slot)).length} / {hours.length} blok {step}m terisi
                     </span>
                   </div>
                   <div className="command-slot-grid">
                     {hours.map((slotStart) => {
-                      const match = studioSessionsToday.find((s) => s.slotStart < slotStart + step && s.slotEnd > slotStart);
+                      const match = studioSessionsToday.find((s) => s.slotStart < slotStart + step && occupiedSlotEnd(s) > slotStart);
                       const label = hhmm(slotStart);
                       const live = match?.status === 'berjalan';
                       return (

@@ -37,6 +37,7 @@ export const adminSections: readonly AdminSection[] = [
   { id: 'settings', label: 'Pengaturan', links: [
     { href: '/dashboard/accounts', label: 'Akun' },
     { href: '/dashboard/security', label: 'Keamanan' },
+    { href: '/dashboard/telegram', label: 'Telegram Host', localPeriod: true },
     { href: '/dashboard/backup', label: 'Backup & restore' },
     { href: '/dashboard/audit', label: 'Audit log' },
   ] },

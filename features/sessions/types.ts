@@ -8,6 +8,7 @@ export interface Session {
   date: string;
   slotStart: number;
   slotEnd: number;
+  flexible?:boolean;
   startedAt: number;
   endedAt: number | null;
   status: 'berjalan' | 'menunggu_hasil' | 'selesai';

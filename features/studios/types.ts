@@ -1,5 +1,6 @@
 import type { StudioConfig } from '@/lib/studio-config';
 export interface Studio {
+  dailyOperation?:import("@/lib/studio-adaptive").DailyOperation;
   archived?: boolean;
   campaigns?: import('@/lib/campaign').Campaign[];
   config?: StudioConfig;

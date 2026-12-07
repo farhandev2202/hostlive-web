@@ -7,6 +7,7 @@ import { useAuth } from '@/components/providers/AuthProvider';
 import { updateHost } from '@/lib/api-service';
 import { useRouter } from 'next/navigation';
 import { AvatarEditor } from '@/components/HostAvatar';
+import { HostTelegram } from '@/components/HostTelegram';
 import { ProfileForm } from '@/features/host-profile/components/ProfileForm';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -91,6 +92,7 @@ export default function ProfilPage() {
       </div>
 
       <AvatarEditor/>
+      <HostTelegram/>
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <ProfileForm
           initialName={user.name}

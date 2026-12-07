@@ -8,6 +8,7 @@ export interface Session {
   date: string;
   slotStart: number;
   slotEnd: number;
+  flexible?:boolean;
   startedAt: number;
   endedAt: number | null;
   status: 'berjalan' | 'menunggu_hasil' | 'selesai';
@@ -22,6 +23,7 @@ export interface Session {
 
 import type {StudioConfig} from '@/lib/studio-config';
 export interface Studio {
+  dailyOperation?:import("@/lib/studio-adaptive").DailyOperation;
   config?:StudioConfig;
   campaigns?:import('@/lib/campaign').Campaign[];
   allowedHostIds?:string[]|null;

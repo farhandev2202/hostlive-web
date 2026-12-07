@@ -11,6 +11,7 @@ import {jakartaDate} from '@/lib/time';
 import {parseCampaignHour,supportsCampaign,HOUR,type Campaign} from '@/lib/campaign';
 import {studioLifecycle} from '@/lib/studio-lifecycle';
 import { normalizeDates, normalizeAllowed } from '@/lib/studio-helpers';
+import {campaignSlots} from '@/lib/campaign';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -28,6 +29,8 @@ export async function PATCH(req: Request, ctx: Ctx) {
   const studio = await loadStudio(id);
   if (!studio) return fail('Studio tidak ditemukan.', 404);
   if(studio.archived)return fail('Pulihkan studio sebelum mengedit.',409);
+  const today=jakartaDate();
+  // Campaign/24h takes priority; do not overwrite an already recorded daily choice.
   if(body.action==='campaign.start'||body.action==='campaign.end'||body.action==='campaign.cancel'){
    const campaigns=[...(studio.campaigns??[])];const now=Date.now();
    try{if(body.action==='campaign.start'){
@@ -37,6 +40,8 @@ export async function PATCH(req: Request, ctx: Ctx) {
     if(start<Math.floor(now/HOUR)*HOUR||end!==null&&(end<=start||end<=now))throw Error('Campaign harus dimulai pada jam saat ini atau mendatang, dengan akhir setelah mulai.');
     if(campaigns.length>=200)throw Error('Batas riwayat campaign tercapai.');
     if(campaigns.some(c=>start<(c.end??Infinity)&&(end??Infinity)>c.start))throw Error('Campaign bertumpuk dengan campaign lain.');
+    const histories=await query<RowDataPacket>('SELECT DISTINCT date FROM studio_daily_modes WHERE studio_id=? AND date>=?',[id,today]);
+    if(histories.some(h=>campaignSlots([{name,start,end}],String(h.date)).length))return fail('Campaign bertabrakan dengan pilihan jam kerja yang sudah tercatat.',409);
     campaigns.push({name,start,end});
    }else if(body.action==='campaign.cancel'){const idx=campaigns.findIndex(c=>c.start===body.start&&c.start>now);if(idx<0)return fail('Campaign terjadwal tidak ditemukan.',409);campaigns.splice(idx,1);
    }else{const idx=campaigns.findIndex(c=>c.start<=now&&(c.end===null||c.end>now));if(idx<0)return fail('Tidak ada campaign berjalan.',409);const c=campaigns[idx];campaigns[idx]={...c,end:Math.min(c.end??Infinity,Math.max(c.start+HOUR,Math.ceil(now/HOUR)*HOUR))};}
@@ -79,6 +84,8 @@ export async function PATCH(req: Request, ctx: Ctx) {
   if (body.dates24h !== undefined) {
     const dates = normalizeDates(body.dates24h);
     if (dates === null) return fail('Tanggal 24 jam tidak valid.', 400);
+    const added=dates.filter(d=>d>=today&&!studio.dates24h.includes(d));
+    if(added.length){const found=await query<RowDataPacket>('SELECT id FROM studio_daily_modes WHERE studio_id=? AND date IN ('+added.map(()=>'?').join(',')+') LIMIT 1',[id,...added]);if(found.length)return fail('Tanggal 24 jam bertabrakan dengan pilihan jam kerja yang sudah tercatat.',409);}
     sets.push('dates_24h_json = CAST(? AS JSON)');
     params.push(JSON.stringify(dates));
     after.dates24h = dates;

@@ -1,6 +1,9 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef } from 'react';
+import {HostWorkOptions,type HostWorkMode} from '@/components/HostWorkOptions';
+import {StudioDialog} from '@/components/StudioDialog';
+import type {WorkOption} from '@/lib/studio-work-options';
 import Link from 'next/link';
 import { useAuth } from '@/components/providers/AuthProvider';
 import {
@@ -47,6 +50,7 @@ interface Session {
   date: string;
   slotStart: number;
   slotEnd: number;
+  flexible?:boolean;
   startedAt: number;
   endedAt: number | null;
   status: 'berjalan' | 'menunggu_hasil' | 'selesai';
@@ -80,7 +84,7 @@ export default function HostPage() {
   const { user, loading: authLoading } = useAuth();
   const router = useRouter();
   const [sessions, setSessions] = useState<Session[]>([]);
-  const [taken,setTaken]=useState<{date:string;slots:{studioId:string;start:number;end:number}[];plans:{studioId:string;start:number;end:number;assigned:boolean}[];backupStudioIds:string[]}|null>(null);
+  const [taken,setTaken]=useState<{date:string;slots:{studioId:string;start:number;end:number}[];plans:{studioId:string;start:number;end:number;assigned:boolean;flexible:boolean;notBefore:number}[];backupStudioIds:string[];workModes:HostWorkMode[]}|null>(null);
   const [openSessions, setOpenSessions] = useState<Session[]>([]);
   const [studios, setStudios] = useState<Studio[]>([]);
   const [myTarget, setMyTarget] = useState<TargetData | null>(null);
@@ -93,7 +97,7 @@ export default function HostPage() {
   const [now, setNow] = useState(() => Date.now());
   const actionRef=useRef(false);
   const [actionBusy,setActionBusy]=useState(false);
-  const [confirmAction,setConfirmAction]=useState<{kind:'start'|'cover'|'stop';slot?:number;id?:string;label:string}|null>(null);
+  const [confirmAction,setConfirmAction]=useState<{kind:'start'|'cover'|'stop'|'work';slot?:number;end?:number;id?:string;label:string;workKey?:string;optionId?:string;date?:string}|null>(null);
   const fetchRef=useRef(0);
 
   const fetchData = useCallback(async () => {
@@ -105,12 +109,12 @@ export default function HostPage() {
         getStudios(false),
         getSessions('open'),
         getTargets(month),
-        fetchApi<{date:string;slots:{studioId:string;start:number;end:number}[];plans:{studioId:string;start:number;end:number;assigned:boolean}[];backupStudioIds:string[]}>("/api/sessions?scope=slots"),
+        fetchApi<{date:string;slots:{studioId:string;start:number;end:number}[];plans:{studioId:string;start:number;end:number;assigned:boolean;flexible:boolean;notBefore:number}[];backupStudioIds:string[];workModes:HostWorkMode[]}>("/api/sessions?scope=slots"),
       ]);
 
       if(request!==fetchRef.current)return;
       if(!sessionsRes.ok||!studiosRes.ok||!openRes.ok||!targetsRes.ok||!slotsRes.ok){setError('Gagal memperbarui data live. Muat ulang.');return;}
-      if(slotsRes.ok)setTaken({date:slotsRes.date,slots:slotsRes.slots,plans:slotsRes.plans,backupStudioIds:slotsRes.backupStudioIds});
+      if(slotsRes.ok)setTaken({date:slotsRes.date,slots:slotsRes.slots,plans:slotsRes.plans,backupStudioIds:slotsRes.backupStudioIds,workModes:slotsRes.workModes??[]});
       setSessions(sessionsRes.sessions as Session[]);
 
       setStudios(studiosRes.studios as Studio[]);
@@ -174,7 +178,8 @@ export default function HostPage() {
   };
   const handleStartSession=(slot:number)=>{
     if(!selectedStudio||actionRef.current)return;
-    setConfirmAction({kind:'start',slot,id:selectedStudio,label:'Mulai live di '+(selectedStudioData?.name||'studio')+' / '+hhmm(slot)+' WIB?'});
+    const plan=slots.find(p=>p.start===slot);if(!plan)return;
+    setConfirmAction({kind:'start',slot,end:plan.end,id:selectedStudio,workKey:selectedWorkMode?.key,label:'Mulai live di '+(selectedStudioData?.name||'studio')+' / '+(plan.flexible?'Sesi fleksibel hingga '+hhmm(plan.end):hhmm(slot)+'–'+hhmm(plan.end))+' WIB?'});
   };
   const handleStartCover=(id:string)=>{
     if(actionRef.current)return;
@@ -190,7 +195,7 @@ export default function HostPage() {
     const action=confirmAction;if(!action||actionRef.current)return;
     setConfirmAction(null);
     await runAction(async()=>{
-      const res=action.kind==='start'?await startSession(action.id!,action.slot!):action.kind==='cover'?await startCover(action.id!):await stopSession(action.id!);
+      const res=action.kind==='start'?await startSession(action.id!,action.slot!,action.end,action.workKey):action.kind==='work'?await fetchApi('/api/studio-work-options',{method:'POST',body:JSON.stringify({studioId:action.id,optionId:action.optionId,date:action.date,expectedKey:action.workKey})}):action.kind==='cover'?await startCover(action.id!):await stopSession(action.id!);
       if(res.ok)await fetchData();else setError(res.err);
     });
   };
@@ -209,6 +214,8 @@ export default function HostPage() {
     (s) => s.allowedHostIds === null || (user ? s.allowedHostIds.includes(user.id) : true),
   );
   const selectedStudioData = availableStudios.find((s) => s.id === selectedStudio);
+  const selectedWorkMode=taken?.workModes?.find(m=>m.studioId===selectedStudio);
+  const handleWorkSelect=(option:WorkOption)=>{if(!selectedWorkMode||!taken||actionRef.current)return;setConfirmAction({kind:'work',id:selectedStudio,optionId:option.id,date:taken.date,workKey:selectedWorkMode.key,label:'Gunakan '+option.name+' untuk '+selectedStudioData?.name+' hari ini? Semua host studio akan mengikuti aturan ini.'})};
   const today = jakartaDate();
   const currentMonth = jakartaMonth();
   const nowMin = jakartaMinutes();
@@ -349,7 +356,7 @@ export default function HostPage() {
                     </div>
                   )}
 
-                  <div className="rounded-xl border border-border bg-muted/30 p-4 text-center"><p className="text-xs text-muted-foreground">{myActiveSession.status==='berjalan'?'Durasi live':'Durasi sejak berhenti'}</p><p className="mt-1 font-mono text-3xl font-semibold tabular-nums">{durationClock(activeDuration)}</p>{myActiveSession.status==='berjalan'&&<p className="mt-1 text-xs text-muted-foreground">{now<slotEndAt?'Sisa slot '+durationClock(slotEndAt-now):'Overtime '+durationClock(now-slotEndAt)}</p>}</div>
+                  <div className="rounded-xl border border-border bg-muted/30 p-4 text-center"><p className="text-xs text-muted-foreground">{myActiveSession.status==='berjalan'?'Durasi live':'Durasi sejak berhenti'}</p><p className="mt-1 font-mono text-3xl font-semibold tabular-nums">{durationClock(activeDuration)}</p>{myActiveSession.status==='berjalan'&&<p className="mt-1 text-xs text-muted-foreground">{now<slotEndAt?(myActiveSession.flexible?'Sampai jam tutup ':'Sisa slot ')+durationClock(slotEndAt-now):'Overtime '+durationClock(now-slotEndAt)}</p>}</div>
                   <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                     <div className="space-y-2">
                       <h3 className="text-2xl font-semibold leading-tight tracking-tight text-foreground">{myActiveSession.studioName}</h3>
@@ -444,9 +451,9 @@ export default function HostPage() {
                 <CardHeader className="border-b border-border pb-3">
                   <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">Slot hari ini</span>
                   <CardTitle className="mt-1.5 text-base">Mulai sesi live</CardTitle>
-                  <CardDescription>Pilih studio, lalu ketuk jam slot yang tersedia.</CardDescription>
+                  <CardDescription>Pilih studio dan mulai live.</CardDescription>
                 </CardHeader>
-                <CardContent className="space-y-5 pt-4">
+                <CardContent className="space-y-4 pt-4">
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between">
                       <label htmlFor="s-studio" className="text-[13px] font-medium text-foreground">
@@ -477,26 +484,25 @@ export default function HostPage() {
                     </select>
                   </div>
 
+                  {selectedWorkMode&&taken?.date===today&&<HostWorkOptions mode={selectedWorkMode} hostId={user?.id??""} busy={actionBusy||!!confirmAction} blocked={openSessions.some(s=>s.studioId===selectedStudio&&(s.status==='berjalan'||s.status==='menunggu_hasil'))} onSelect={handleWorkSelect}/>}
                   {selectedStudio && (
                     <div className="space-y-2.5">
                       <div className="flex flex-wrap items-baseline justify-between gap-2">
                         <span className="text-sm font-medium text-foreground" id="slot-label">
-                          Slot hari ini
+                          Mulai live
                         </span>
-                        <span className="text-xs text-muted-foreground">
-                          Slot sesuai konfigurasi studio; bisa mulai 10 menit sebelum jam mulai
-                        </span>
+                        {!selectedWorkMode&&<span className="text-xs text-muted-foreground">Pilih slot yang siap</span>}
                       </div>
                       {slots.length === 0 ? (
                         <div className="rounded-lg border border-dashed border-border p-4 text-center text-sm text-muted-foreground">
                           Tidak ada slot tersisa untuk hari ini.
                         </div>
                       ) : (
-                        <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-6">
+                        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
                           {slots.map((plan) => {
                             const slot=plan.start;
                             const used=taken?.date===today&&taken.slots.some(x=>x.studioId===selectedStudio&&x.start<plan.end&&x.end>slot);
-                            const startable = nowMin>=slot-10&&nowMin<plan.end&&plan.assigned&&!used&&taken?.date===today;
+                            const startable = nowMin>=Math.max(slot-10,plan.notBefore)&&nowMin<plan.end&&plan.assigned&&!used&&taken?.date===today;
                             return (
                               <button
                                 key={slot}
@@ -505,13 +511,13 @@ export default function HostPage() {
                                 disabled={!startable||actionBusy||!!studioActiveSession}
                                 title={studioActiveSession?'Studio sedang digunakan':startable ? `Mulai ${hhmm(slot)}` : 'Belum waktunya / sudah lewat'}
                                 className={cn(
-                                  'flex h-10 items-center justify-center rounded-[4px] border font-mono text-xs tabular-nums transition-colors',
+                                  'flex min-h-10 items-center justify-center rounded-[4px] border font-mono text-xs tabular-nums transition-colors',plan.flexible?'col-span-full min-h-12':'',
                                   startable
-                                    ? 'border-border bg-card text-foreground hover:border-foreground/30 hover:bg-accent'
-                                    : 'cursor-not-allowed border-dashed border-border/70 text-muted-foreground/40',
+                                    ? 'border-success/70 bg-success/5 text-foreground hover:bg-success/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+                                    : 'cursor-not-allowed border-dashed border-border text-muted-foreground',
                                 )}
                               >
-                                <span className="flex flex-col items-center"><span>{hhmm(slot)}-{hhmm(plan.end)}</span><span className="text-[9px]">{used?'Terisi':!plan.assigned?'Host lain':studioActiveSession?'Dipakai':startable?'Siap':'Nanti'}</span></span>
+                                <span className="flex flex-col items-center"><span>{plan.flexible?'Mulai live hingga '+hhmm(plan.end):hhmm(slot)+'–'+hhmm(plan.end)}</span><span className="text-[9px]">{used?'Terisi':!plan.assigned?'Host lain':studioActiveSession?'Dipakai':startable?'Siap':'Nanti'}</span></span>
                               </button>
                             );
                           })}
@@ -832,7 +838,7 @@ export default function HostPage() {
           </Card>
         </div>
       )}
-      {confirmAction&&<div role="dialog" aria-modal="true" aria-label="Konfirmasi tindakan live" className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"><Card className="w-full max-w-md"><CardHeader><CardTitle>Konfirmasi tindakan</CardTitle><CardDescription>{confirmAction.label}</CardDescription></CardHeader><CardContent className="flex flex-wrap justify-end gap-2"><Button variant="outline" disabled={actionBusy} onClick={()=>setConfirmAction(null)}>Batal</Button><Button disabled={actionBusy} variant={confirmAction.kind==='stop'?'destructive':'default'} onClick={()=>void confirmLive()}>Konfirmasi</Button></CardContent></Card></div>}
+      {confirmAction&&<StudioDialog title={confirmAction.kind==='work'?'Ganti jam kerja?':'Konfirmasi tindakan'} busy={actionBusy} onClose={()=>setConfirmAction(null)} footer={<><Button type="button" variant="outline" disabled={actionBusy} onClick={()=>setConfirmAction(null)}>Batal</Button><Button type="button" disabled={actionBusy} variant={confirmAction.kind==='stop'?'destructive':'default'} onClick={()=>void confirmLive()}>{confirmAction.kind==='work'?'Ganti jam kerja':'Konfirmasi'}</Button></>}><p className="text-sm">{confirmAction.label}</p></StudioDialog>}
     </div>
   );
 }

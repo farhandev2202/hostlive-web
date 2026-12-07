@@ -28,6 +28,13 @@ if errorlevel 1 (
 echo Pastikan MySQL Laragon sudah berjalan.
 echo Hostlive: http://localhost:3000
 echo Buka alamat tersebut setelah muncul Ready.
+echo Menyiapkan Telegram Worker...
+powershell.exe -NoProfile -Command "foreach($p in (Get-CimInstance Win32_Process -ErrorAction Stop)){if($p.Name -eq 'node.exe' -and $p.CommandLine -match 'scripts[\\/]telegram-worker\.ts'){exit 0}}; exit 1"
+if errorlevel 1 (
+    start "Hostlive - Telegram Worker" cmd.exe /d /k "npm.cmd run telegram:worker"
+) else (
+    echo Telegram Worker sudah berjalan.
+)
 call npm.cmd run dev -- --port 3000
 set "RESULT=%ERRORLEVEL%"
 echo Server Hostlive berhenti ^(exit code %RESULT%^).

@@ -50,6 +50,7 @@ CREATE TABLE IF NOT EXISTS sessions (
   date CHAR(10) NOT NULL,
   slot_start SMALLINT NOT NULL,
   slot_end SMALLINT NOT NULL,
+  flexible_session TINYINT(1) NOT NULL DEFAULT 0,
   started_at BIGINT NOT NULL,
   ended_at BIGINT NULL,
   viewers BIGINT NULL,
@@ -274,3 +275,47 @@ CREATE TABLE IF NOT EXISTS operating_expenses (
   CONSTRAINT fk_expense_category FOREIGN KEY (category_id) REFERENCES expense_categories(id) ON DELETE RESTRICT,
   CONSTRAINT chk_expense_amount CHECK (amount BETWEEN 1 AND 1000000000000)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- Host Telegram notifications
+CREATE TABLE IF NOT EXISTS telegram_settings (
+ id TINYINT PRIMARY KEY, settings_json JSON NOT NULL, token_enc TEXT NULL, bot_id VARCHAR(32) NULL, bot_username VARCHAR(64) NULL,
+ update_offset BIGINT NOT NULL DEFAULT 0, heartbeat_at BIGINT NULL, worker_error VARCHAR(120) NULL, updated_at BIGINT NOT NULL
+ ) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS telegram_links (
+ host_id VARCHAR(64) PRIMARY KEY, bot_id VARCHAR(32) NOT NULL, chat_id VARCHAR(32) NOT NULL, link_id CHAR(36) NOT NULL,
+ preferences_json JSON NOT NULL, linked_at BIGINT NOT NULL, UNIQUE KEY uniq_telegram_chat (bot_id,chat_id)
+ ) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS telegram_pairings (
+ host_id VARCHAR(64) PRIMARY KEY, bot_id VARCHAR(32) NOT NULL, code_hash CHAR(64) NOT NULL UNIQUE, expires_at BIGINT NOT NULL,
+ expected_chat_id VARCHAR(32) NULL
+ ) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS telegram_import_dates (
+ report_date CHAR(10) PRIMARY KEY, updated_at BIGINT NOT NULL
+ ) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS telegram_outbox (
+ id CHAR(36) PRIMARY KEY, host_id VARCHAR(64) NOT NULL, link_id CHAR(36) NOT NULL, kind ENUM('stop','overtime','viewers','daily') NOT NULL,
+ subject VARCHAR(64) NOT NULL, dedup_key CHAR(64) NOT NULL UNIQUE, fingerprint CHAR(64) NULL, body TEXT NOT NULL,
+ status ENUM('pending','sent','failed','cancelled') NOT NULL DEFAULT 'pending', attempts INT NOT NULL DEFAULT 0,
+ due_at BIGINT NOT NULL, created_at BIGINT NOT NULL, sent_at BIGINT NULL, last_error VARCHAR(120) NULL,
+ KEY idx_telegram_due(status,due_at),KEY idx_telegram_host_subject(host_id,kind,subject,created_at)
+ ) ENGINE=InnoDB;
+
+-- Daily studio operation snapshots
+CREATE TABLE IF NOT EXISTS studio_daily_modes (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, studio_id VARCHAR(64) NOT NULL, date CHAR(10) NOT NULL,
+ effective_min SMALLINT UNSIGNED NOT NULL, revision_json JSON NOT NULL, actor_id VARCHAR(64) NOT NULL, created_at BIGINT NOT NULL,
+ KEY idx_daily_mode_date(date,studio_id,effective_min,id),
+ CONSTRAINT fk_daily_mode_studio FOREIGN KEY(studio_id) REFERENCES studios(id) ON DELETE CASCADE
+ ) ENGINE=InnoDB;
+
+-- Versioned studio work options
+CREATE TABLE IF NOT EXISTS studio_work_rules (
+ studio_id VARCHAR(64) NOT NULL, effective_date CHAR(10) NOT NULL, rules_json JSON NOT NULL,
+ actor_id VARCHAR(64) NOT NULL, created_at BIGINT NOT NULL,
+ PRIMARY KEY(studio_id,effective_date),
+ CONSTRAINT fk_work_rules_studio FOREIGN KEY(studio_id) REFERENCES studios(id) ON DELETE CASCADE
+ ) ENGINE=InnoDB;

@@ -39,7 +39,7 @@ export default function SessionsPage() {
   const { month: filterMonth } = useMonth();
   const [showManual, setShowManual] = useState(false);
   const [hosts, setHosts] = useState<Array<{ id: string; name: string }>>([]);
-  const [studios, setStudios] = useState<Array<{ id: string; name: string; openHour: number; closeHour: number; dates24h: string[]; active: boolean }>>([]);
+  const [studios, setStudios] = useState<Array<{ id: string; name: string; openHour: number; closeHour: number; dates24h: string[]; active: boolean; dailyOperations?:import("@/lib/studio-adaptive").DailyOperation[] }>>([]);
   const [boardFrom, setBoardFrom] = useState(() => `${jakartaMonth()}-01`);
   const [boardTo, setBoardTo] = useState(() => monthEnd(jakartaMonth()));
   const [boardDate, setBoardDate] = useState(() => jakartaDate());
@@ -93,7 +93,7 @@ export default function SessionsPage() {
         }
       })
       .catch(() => {});
-    getStudios(true)
+    getStudios(true,filterMonth)
       .then((res) => {
         if (res.ok) {
           setStudios(
@@ -103,13 +103,14 @@ export default function SessionsPage() {
               openHour: Number(s.openHour ?? 6),
               closeHour: Number(s.closeHour ?? 22),
               dates24h: s.dates24h || [],
+              dailyOperations:s.dailyOperations??[],
               active: Boolean(s.active),
             })),
           );
         }
       })
       .catch(() => {});
-  }, [user]);
+  }, [user,filterMonth]);
 
   useEffect(() => {
     const start = `${filterMonth}-01`;

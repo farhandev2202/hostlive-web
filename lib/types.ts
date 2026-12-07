@@ -16,6 +16,8 @@ export interface Host {
 
 import type { StudioConfig } from './studio-config';
 export interface Studio {
+  dailyOperation?: import("./studio-adaptive").DailyOperation;
+  workRules?:import("./studio-work-options").WorkRules;
   archived?: boolean;
   campaigns?: import('@/lib/campaign').Campaign[];
   config?: StudioConfig;
@@ -40,6 +42,7 @@ export interface Session {
   date: string;
   slotStart: number;
   slotEnd: number;
+  flexible?: boolean;
   startedAt: number;
   endedAt: number | null;
   viewers: number | null;

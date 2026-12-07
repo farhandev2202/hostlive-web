@@ -58,6 +58,7 @@ export function mapSession(r: RowDataPacket): Session {
     date: r.date,
     slotStart: Number(r.slot_start),
     slotEnd: Number(r.slot_end),
+    flexible: !!r.flexible_session,
     startedAt: Number(r.started_at),
     endedAt: r.ended_at == null ? null : Number(r.ended_at),
     viewers: r.viewers == null ? null : Number(r.viewers),

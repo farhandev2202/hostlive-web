@@ -8,6 +8,7 @@ import { isValidId } from '@/lib/validate';
 import { backupBeforeImport } from '@/lib/backup-engine';
 import {withLiveMutation} from '@/lib/live-mutation';
 import { writeAudit } from '@/lib/audit';
+import { queueImportDates } from '@/lib/telegram-db';
 import { analyzeImportForStudio, ensureTiktokOrdersTable } from '@/lib/tiktok-import';
 
 export const runtime = 'nodejs';
@@ -251,6 +252,7 @@ export async function POST(req: Request) {
         updatedSessions++;
       }
 
+      if(!financeOnly)await queueImportDates(conn,analysis.orders.map(o=>o.orderDate),now);
       await conn.commit();
     } catch (txErr) {
       await conn.rollback();

@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {selectWorkOption,campaignTime,changeDateList} from '../lib/studio-form-ui';
+const option={id:'normal',name:'Normal',open:360,close:1320,duration:60,hostCount:2,hostSelectable:true};
+const single={...option,id:'solo',duration:null,hostCount:1};
+assert.equal(selectWorkOption([option,single],'normal','normal',false),undefined);
+assert.equal(selectWorkOption([option,single],'solo','normal',false),single);
+assert.equal(selectWorkOption([option,single],'solo','normal',true),undefined);
+assert.equal(selectWorkOption([option,single],'unknown','normal',false),undefined);
+assert.equal(campaignTime('2026-12-12',18),'2026-12-12T18:00');
+assert.equal(campaignTime('2026-12-12',24),'');
+assert.equal(campaignTime('2026-02-30',6),'');
+assert.equal(changeDateList('2026-12-12, 2026-12-11','2026-12-12','add'),'2026-12-11, 2026-12-12');
+assert.equal(changeDateList('2026-12-12, 2026-12-11','2026-12-12','remove'),'2026-12-11');
+assert.equal(changeDateList('2026-12-12','invalid','add'),'2026-12-12');
+console.log('PASS: one-step work option selection, disabled/unchanged selection, valid campaign hours and date list editing.');

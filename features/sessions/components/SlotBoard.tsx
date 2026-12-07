@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import { hhmm } from '@/lib/time';
+import {adaptivePlan,occupiedSlotEnd,type DailyOperation} from '@/lib/studio-adaptive';
 import type { Session } from '../types';
 
 export interface SlotBoardStudio {
@@ -14,12 +15,18 @@ export interface SlotBoardStudio {
   openHour: number;
   closeHour: number;
   dates24h?: string[];
+  dailyOperations?:DailyOperation[];
 }
 
+function boardBlocks(studio:SlotBoardStudio,date:string,sessions:Session[]):number[]{
+ const operation=studio.dailyOperations?.find(d=>d.date===date),allDay=studio.dates24h?.includes(date);
+ const planned=operation?adaptivePlan(operation,date):[{start:allDay?0:studio.openHour*60,end:allDay?1440:studio.closeHour*60}];
+ const blocks=new Set<number>();
+ for(const range of [...planned,...sessions.map(s=>({start:s.slotStart,end:occupiedSlotEnd(s)}))])for(let m=Math.floor(range.start/30)*30;m<range.end;m+=30)blocks.add(m);
+ return [...blocks].sort((a,b)=>a-b);
+}
 function filledSlots(studio:SlotBoardStudio,date:string,sessions:Session[]):number{
- const allDay=studio.dates24h?.includes(date),open=allDay?0:studio.openHour*60,close=allDay?1440:studio.closeHour*60;
- let filled=0;for(let m=open;m<close;m+=30)if(sessions.some(s=>s.slotStart<m+30&&s.slotEnd>m))filled++;
- return filled;
+ return boardBlocks(studio,date,sessions).filter(m=>sessions.some(s=>s.slotStart<m+30&&occupiedSlotEnd(s)>m)).length;
 }
 
 interface SlotBoardProps {
@@ -92,7 +99,7 @@ export function SlotBoard({
   const monthEnd = `${month}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0')}`;
 
   const totalCapacity = studios.reduce(
-    (acc, studio) => acc + dates.reduce((sum,d)=>sum+(studio.dates24h?.includes(d)?48:2*Math.max(0,studio.closeHour-studio.openHour)),0),
+    (acc, studio) => acc + dates.reduce((sum,d)=>sum+boardBlocks(studio,d,byStudioDate.get(studio.id+"|"+d)??[]).length,0),
     0,
   );
   const totalFilled = dates.reduce(
@@ -180,8 +187,8 @@ export function SlotBoard({
                           {studio.name}
                         </td>
                         {dates.map((d) => {
-                          const slots = studio.dates24h?.includes(d) ? 48 : 2*Math.max(0, studio.closeHour - studio.openHour);
                           const list = byStudioDate.get(`${studio.id}|${d}`) || [];
+                          const slots=boardBlocks(studio,d,list).length;
                           const filled = filledSlots(studio,d,list);
                           const live = list.some((s) => s.status === 'berjalan');
                           const ratio = slots > 0 ? filled / slots : 0;
@@ -239,9 +246,7 @@ export function SlotBoard({
 
               {studios.map((studio) => {
                 const studioSessions = daySessions.filter((s) => s.studioId === studio.id);
-                const hours: number[] = [];
-                const allDay = studio.dates24h?.includes(date);
-                for (let h = allDay ? 0 : studio.openHour*60; h < (allDay ? 1440 : studio.closeHour*60); h+=30) hours.push(h);
+                const hours=boardBlocks(studio,date,studioSessions);
                 return (
                   <div key={studio.id}>
                     <div className="mb-2 flex items-baseline justify-between gap-2">
@@ -256,12 +261,12 @@ export function SlotBoard({
                       {hours.map((slotStart) => {
                         const slotEnd = slotStart + 30;
                         const match = studioSessions.find(
-                          (s) => s.slotStart < slotEnd && s.slotEnd > slotStart,
+                          (s) => s.slotStart < slotEnd && occupiedSlotEnd(s) > slotStart,
                         );
                         const label = hhmm(slotStart);
                         const live = match?.status === 'berjalan';
                         const timeLabel = match
-                          ? `${String(Math.floor(match.slotStart / 60)).padStart(2, '0')}:${String(match.slotStart % 60).padStart(2, '0')}–${String(Math.floor(match.slotEnd / 60)).padStart(2, '0')}:${String(match.slotEnd % 60).padStart(2, '0')}`
+                          ? `${String(Math.floor(match.slotStart / 60)).padStart(2, '0')}:${String(match.slotStart % 60).padStart(2, '0')}–${hhmm(occupiedSlotEnd(match))}`
                           : `${label}`;
                         return (
                           <div

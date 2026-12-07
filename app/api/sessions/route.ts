@@ -1,14 +1,16 @@
 import { randomBytes } from 'node:crypto';
 import { withLiveMutation } from '@/lib/live-mutation';
 import type { RowDataPacket } from 'mysql2/promise';
-import { query, execute, isDuplicateKey } from '@/lib/db';
+import { query, execute, getPool,isDuplicateKey } from '@/lib/db';
 import { requireUser, ok, fail, readJson } from '@/lib/http';
 import { loadSessionsForValidation, loadSessionById, loadStudio } from '@/lib/queries';
 import { validateStartSession, validateStartCover } from '@/lib/session-logic';
-import { jakartaDate, jakartaMinutes } from '@/lib/time';
+import { jakartaDate, jakartaMinutes,WIB_OFFSET_MS } from '@/lib/time';
 import { isValidId, isValidMonth } from '@/lib/validate';
 import {getStudioPlans} from '@/lib/studio-config-db';
 import {primaryAllowed,backupAllowed,slotAllows} from '@/lib/studio-config';
+import {occupiedSlotEnd} from '@/lib/studio-adaptive';
+import {workSelectionKey,workOptionsForHost,describeWorkRevision,workRevision} from '@/lib/studio-work-options';
 import { loadStudios } from '@/lib/queries';
 import { mapSession } from '@/lib/mappers';
 import type { Session } from '@/lib/types';
@@ -27,9 +29,9 @@ export async function GET(req: Request) {
 
   if(scope==='slots'){
     const today=jakartaDate();
-    const rows=await query<RowDataPacket>('SELECT studio_id,slot_start,slot_end FROM sessions WHERE date=? AND cover_of IS NULL',[today]);
+    const rows=await query<RowDataPacket>('SELECT studio_id,date,slot_start,slot_end,status,ended_at,flexible_session FROM sessions WHERE date=? AND cover_of IS NULL',[today]);
     const studios=await loadStudios(),plans=await getStudioPlans(studios,today);
-    return ok({date:today,slots:rows.map(r=>({studioId:String(r.studio_id),start:Number(r.slot_start),end:Number(r.slot_end)})),plans:studios.filter(s=>primaryAllowed(s,user.id)).flatMap(s=>(plans.get(s.id)||[]).map(p=>({studioId:s.id,start:p.start,end:p.end,assigned:slotAllows(p,user.id)}))),backupStudioIds:studios.filter(s=>backupAllowed(s,user.id)).map(s=>s.id)});
+    return ok({date:today,slots:rows.map(r=>({studioId:String(r.studio_id),start:Number(r.slot_start),end:occupiedSlotEnd({date:String(r.date),slotStart:Number(r.slot_start),slotEnd:Number(r.slot_end),status:String(r.status),endedAt:r.ended_at==null?null:Number(r.ended_at),flexible:!!r.flexible_session})})),plans:studios.filter(s=>primaryAllowed(s,user.id)).flatMap(s=>(plans.get(s.id)||[]).map(p=>({studioId:s.id,start:p.start,end:p.end,assigned:slotAllows(p,user.id),flexible:!!p.flexible,notBefore:p.notBefore??0}))),workModes:studios.filter(s=>s.workRules&&s.dailyOperation&&primaryAllowed(s,user.id)).map(s=>({studioId:s.id,key:workSelectionKey(s.dailyOperation),options:workOptionsForHost(s.workRules!),defaultId:s.workRules!.defaultId,currentId:s.dailyOperation!.revisions.at(-1)?.option?.id??null,currentName:describeWorkRevision(s.dailyOperation!.revisions.at(-1)),current:s.dailyOperation!.revisions.at(-1),})),backupStudioIds:studios.filter(s=>backupAllowed(s,user.id)).map(s=>s.id)});
   }
   if (scope === 'running' || scope === 'open') {
     // `open` dipakai dashboard: berjalan + menunggu hasil. `running` tetap
@@ -85,21 +87,34 @@ export async function POST(req: Request) {
     if (!isValidId(studioId) || !Number.isInteger(slotStart)) return fail('Input tidak valid.', 400);
     const studio = await loadStudio(studioId);
     const plan=studio?(await getStudioPlans([studio],today)).get(studio.id)||[]:[];
-    const v = validateStartSession({ host: user, studio, slotStart, sessions: all, today, nowMin: jakartaMinutes(),plan });
+    const chosen=plan.find(p=>p.start===slotStart);
+    if(studio?.dailyOperation?.enabled&&(!chosen||body.slotEnd!==chosen.end||studio.workRules&&body.workKey!==workSelectionKey(studio.dailyOperation)))return fail('Jam kerja atau slot berubah. Muat ulang halaman live.',409);
+    const now=Date.now(),clock=new Date(now+WIB_OFFSET_MS),nowMin=jakartaMinutes(clock);
+    if(jakartaDate(clock)!==today)return fail('Tanggal operasional berubah. Muat ulang halaman live.',409);
+    const v = validateStartSession({ host: user, studio, slotStart, sessions: all, today, nowMin,plan });
     if (!v.ok) return fail(v.err, v.status);
-    const now = Date.now();
     const id = newId('sess');
+    const conn=await getPool().getConnection();
     try {
-      await execute(
-        `INSERT INTO sessions (id, host_id, owner_uid, host_name, host_initials, studio_id, studio_name, date, slot_start, slot_end, started_at, status, verified)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'berjalan', 0)`,
-        [id, user.id, user.id, user.name, user.initials, studioId, studio!.name, today, slotStart, plan.find(p=>p.start===slotStart)!.end, now],
+      await conn.beginTransaction();
+      const operation=studio?.dailyOperation,revision=operation?.revisions.at(-1);
+      if(revision?.option){
+        const [history]=await conn.query<RowDataPacket[]>('SELECT id FROM studio_daily_modes WHERE studio_id=? AND date=? FOR UPDATE',[studioId,today]);
+        if(!history.length)await conn.execute('INSERT INTO studio_daily_modes(studio_id,date,effective_min,revision_json,actor_id,created_at) VALUES(?,?,?,?,?,?)',[studioId,today,revision.effective,JSON.stringify(revision),user.id,now]);
+        if(revision.duration===null&&!revision.hosts.length){const bound=workRevision(revision.option,Math.max(revision.effective,nowMin),user.id);await conn.execute('INSERT INTO studio_daily_modes(studio_id,date,effective_min,revision_json,actor_id,created_at) VALUES(?,?,?,?,?,?)',[studioId,today,bound.effective,JSON.stringify(bound),user.id,now]);}
+      }
+      await conn.execute(
+        `INSERT INTO sessions (id, host_id, owner_uid, host_name, host_initials, studio_id, studio_name, date, slot_start, slot_end, started_at, status, verified, flexible_session)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'berjalan', 0, ?)`,
+        [id, user.id, user.id, user.name, user.initials, studioId, studio!.name, today, chosen!.flexible?Math.max(slotStart,nowMin):slotStart, chosen!.end, now,chosen!.flexible?1:0],
       );
+      await conn.commit();
     } catch (e) {
+      await conn.rollback();
       // Jaring pengaman race: unique index DB menolak slot/host ganda (PRD 16.3 butir 7).
       if (isDuplicateKey(e)) return fail('Studio ini sudah dipakai host lain pada slot tersebut.', 409);
       throw e;
-    }
+    }finally{conn.release()}
     const created = await loadSessionById(id);
     return ok({ session: created });
   }
@@ -116,9 +131,9 @@ export async function POST(req: Request) {
     const id = newId('cov');
     try {
       await execute(
-        `INSERT INTO sessions (id, host_id, owner_uid, host_name, host_initials, studio_id, studio_name, date, slot_start, slot_end, started_at, status, verified, cover_of, covers_host_name)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'berjalan', 0, ?, ?)`,
-        [id, user.id, user.id, user.name, user.initials, t.studioId, t.studioName, t.date, t.slotStart, t.slotEnd, Date.now(), t.id, t.hostName],
+        `INSERT INTO sessions (id, host_id, owner_uid, host_name, host_initials, studio_id, studio_name, date, slot_start, slot_end, started_at, status, verified, cover_of, covers_host_name, flexible_session)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'berjalan', 0, ?, ?, ?)`,
+        [id, user.id, user.id, user.name, user.initials, t.studioId, t.studioName, t.date, t.slotStart, t.slotEnd, Date.now(), t.id, t.hostName,t.flexible?1:0],
       );
     } catch (e) {
       if (isDuplicateKey(e)) return fail('Sesi ini sudah sedang dibackup host lain.', 409);

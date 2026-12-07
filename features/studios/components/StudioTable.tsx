@@ -2,7 +2,8 @@
 
 import Link from 'next/link';
 import {studioModeLabel,defaultStudioConfig} from '@/lib/studio-config';
-import { Edit3 } from 'lucide-react';
+import { Edit3,Clock,CalendarDays,ChevronDown } from 'lucide-react';
+import {hhmm} from '@/lib/time';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import type { Studio } from '../types';
@@ -14,9 +15,12 @@ interface StudioTableProps {
   onManage?: (studio: Studio, action: 'archive'|'restore'|'delete')=>void;
   busy?:boolean;
   onCampaign?:(studio:Studio)=>void;
+  onWorkOptions?:(studio:Studio)=>void;
 }
 
-export function StudioTable({ studios, loading = false, onEdit,onManage,onCampaign,busy=false }: StudioTableProps) {
+function mode(s:Studio){const r=s.dailyOperation?.revisions.at(-1);return s.dailyOperation?.enabled?(r?(r.option?.name??(r.mode==='single'?'Sendiri':'Rotasi'))+' · '+(r.duration===null?'Fleksibel':r.duration+'m'):'Jam kerja'):studioModeLabel((s.config??defaultStudioConfig()).mode)+' / '+(s.config?.duration===null?'Fleksibel':(s.config?.duration??60)+'m')}
+function hours(s:Studio){const r=s.dailyOperation?.revisions.at(-1);return s.dailyOperation?.enabled?(r?hhmm(r.open)+'–'+hhmm(r.close):'Belum dikonfirmasi'):hhmm(s.openHour*60)+'–'+hhmm(s.closeHour*60)}
+export function StudioTable({ studios, loading = false, onEdit,onManage,onCampaign,onWorkOptions,busy=false }: StudioTableProps) {
   if (loading) {
     return (
       <div className="px-6 py-8 text-center text-sm text-muted-foreground" role="status">
@@ -33,7 +37,12 @@ export function StudioTable({ studios, loading = false, onEdit,onManage,onCampai
     );
   }
 
-  const actions=(s:Studio)=><div className="flex flex-wrap justify-end gap-1.5">{!s.archived&&onEdit&&<Button variant="outline" size="sm" disabled={busy} onClick={()=>onEdit(s)}>Edit</Button>}{!s.archived&&onCampaign&&<Button variant="outline" size="sm" disabled={busy} onClick={()=>onCampaign(s)}>Campaign</Button>}{onManage&&<><Button variant="outline" size="sm" disabled={busy} onClick={()=>onManage(s,s.archived?'restore':'archive')}>{s.archived?'Pulihkan':'Arsipkan'}</Button><Button variant="outline" size="sm" disabled={busy} className="text-destructive" onClick={()=>onManage(s,'delete')}>Hapus</Button></>}</div>;
+  const actions=(s:Studio)=><div className="flex flex-wrap items-center gap-1.5 lg:justify-end">
+    {!s.archived&&onEdit&&<Button variant="outline" size="sm" disabled={busy} onClick={()=>onEdit(s)}><Edit3 className="size-3.5"/> Edit</Button>}
+    {!s.archived&&onWorkOptions&&<Button variant="outline" size="sm" disabled={busy} onClick={()=>onWorkOptions(s)}><Clock className="size-3.5"/> Jam kerja</Button>}
+    {!s.archived&&onCampaign&&<Button variant="outline" size="sm" disabled={busy} onClick={()=>onCampaign(s)}><CalendarDays className="size-3.5"/> Campaign</Button>}
+    {onManage&&<details className="relative"><summary className="flex h-8 cursor-pointer list-none items-center gap-1 rounded-lg px-2 text-xs font-medium hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring">Lainnya <ChevronDown className="size-3"/></summary><div className="flex flex-wrap gap-1 pt-1"><Button variant="outline" size="sm" disabled={busy} onClick={()=>onManage(s,s.archived?'restore':'archive')}>{s.archived?'Pulihkan':'Arsipkan'}</Button><Button variant="outline" size="sm" disabled={busy} className="text-destructive" onClick={()=>onManage(s,'delete')}>Hapus</Button></div></details>}
+  </div>;
   return (
     <>
       {/* Mobile Card View */}
@@ -44,19 +53,19 @@ export function StudioTable({ studios, loading = false, onEdit,onManage,onCampai
               <div>
                 <Link href={'/dashboard/studios/'+encodeURIComponent(s.id)} className="block font-semibold hover:underline">#{s.sortOrder} {s.name}</Link>
                 <div className="mt-0.5 font-mono text-xs text-muted-foreground">
-                  Operasional: {s.openHour}:00 – {s.closeHour}:00
+                  Operasional: {hours(s)}
                 </div>
               </div>
-              {actions(s)}
             </div>
             <div className="flex flex-wrap items-center gap-2 text-xs">
-              <Badge variant="outline">{studioModeLabel((s.config??defaultStudioConfig()).mode)} / {s.config?.duration===null?'Fleksibel':(s.config?.duration??60)+'m'}</Badge>
+              <Badge variant="outline">{mode(s)}</Badge>
               {s.archived ? <Badge variant="secondary">Diarsipkan</Badge> : s.active ? <Badge variant="success">Aktif</Badge> : <Badge variant="secondary">Nonaktif</Badge>}
               {s.dates24h.length > 0 && <Badge variant="secondary">{s.dates24h.length} tgl 24j</Badge>}
               <span className="text-muted-foreground">
                 {s.allowedHostIds === null ? 'Semua host' : `${s.allowedHostIds.length} host diizinkan`}
               </span>
             </div>
+            {actions(s)}
           </div>
         ))}
       </div>
@@ -79,9 +88,9 @@ export function StudioTable({ studios, loading = false, onEdit,onManage,onCampai
             {studios.map((s) => (
               <tr key={s.id} className="transition-colors hover:bg-muted/30">
                 <td className="px-6 py-3.5 font-mono text-muted-foreground">{s.sortOrder}</td>
-                <td className="px-6 py-3.5 font-medium text-foreground"><Link href={'/dashboard/studios/'+encodeURIComponent(s.id)} className="hover:underline">{s.name}</Link><p className="text-xs text-muted-foreground">{studioModeLabel((s.config??defaultStudioConfig()).mode)} / {s.config?.duration===null?'Fleksibel':(s.config?.duration??60)+'m'}</p></td>
+                <td className="px-6 py-3.5 font-medium text-foreground"><Link href={'/dashboard/studios/'+encodeURIComponent(s.id)} className="hover:underline">{s.name}</Link><p className="text-xs text-muted-foreground">{mode(s)}</p></td>
                 <td className="px-6 py-3.5 font-mono text-muted-foreground">
-                  {s.openHour}:00 - {s.closeHour}:00
+                  {hours(s)}
                 </td>
                 <td className="px-6 py-3.5">
                   {s.dates24h.length > 0 ? (

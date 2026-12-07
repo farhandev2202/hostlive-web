@@ -31,3 +31,16 @@ Full multi-SKU operational migration, old order relinking workflow, full report 
 
 ## Account roles (Admin and Host)
 Before activating the two-role release, check the target database with `node --env-file=.env.local --import tsx scripts/migrate-account-roles.ts`. If the old three-role schema is present, stop application writers and the backup worker, finish open live sessions, confirm the target DB, then run the same command with `--apply` and explicit `HOSTLIVE_MAINTENANCE=1` / `HOSTLIVE_CONFIRM_DB`. The script verifies an encrypted local backup, converts existing privileged accounts to Admin without deleting identities, revokes their sessions and challenges, and narrows the enum. Never deploy the new source against an unmigrated schema. This is a separate operator step; the additive deploy script does not perform it automatically. Verify the resulting counts and login, and keep the backup for recovery.
+
+
+## Optional Host Telegram worker
+
+Run the additive migration first (verified backup and maintenance). Set a dedicated 64-character hexadecimal TELEGRAM_ENCRYPTION_KEY in the persistent server .env.local; keep it stable across releases and restore. Do not print/share the real key or bot token. In Admin > Pengaturan > Telegram Host, test and save the bot token, configure reminders, then enable delivery. Use a dedicated bot with no webhook; the worker uses getUpdates polling.
+
+Run a single worker from the current release: `npm run telegram:worker` (local); on VPS use `pm2 start npm --name hostlive-telegram --cwd /opt/hostlive/current -- run telegram:worker`. Stop it before migrations/restores and restart it after deployment using the new release. Check heartbeat and logs in Admin. The application does not start it automatically; the worker will not send until enabled. Pair hosts via their authenticated profile, or Admin can prepare an expected private Chat ID and deliver its one-time link to the intended host.
+
+Only LIVE imports queue daily reports; pending date events are committed with the Excel import. Reports use the existing session-owner attribution (not guessed host assignment), exclude company commission and financial data, and deduplicate unchanged snapshots per host/date/link. Telegram network failures can produce an ambiguous delivery; retries are not exactly-once. Disable the bot or stop the worker before restoring a historical DB to avoid replaying old notifications.
+
+## Studio work options
+
+Apply migration v8 before starting the new release. It creates versioned studio_work_rules, retains studio_daily_modes and flexible_session, and no longer reads studio_adaptive_templates. Existing daily snapshots are retained, including future confirmed dates. Configure options per studio via Admin; the default applies automatically on dates without a snapshot. Configuration edits after sessions or a daily snapshot exist apply from the next WIB date. Host choices only affect the remaining time today, require current shared state and no open sessions, and cannot override campaign/24-hour dates. Host count is the expected work pattern, not attendance or automatic account permission. No original session, order or financial data is rewritten.

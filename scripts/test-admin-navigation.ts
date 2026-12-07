@@ -36,4 +36,5 @@ assert.equal(activeAdminLink('/dashboard/suppliers')?.link.label, 'Supplier');
 assert.equal(activeAdminLink('/dashboard/suppliers/samples')?.link.label, 'Sample');
 assert.equal(activeAdminLink('/dashboard/suppliers/samples')?.section.id, 'suppliers');
 assert.equal(activeAdminLink('/dashboard/suppliers/samples')?.link.localPeriod, true);
+assert.equal(activeAdminLink('/dashboard/telegram')?.section.id,'settings');
 console.log('PASS: seven sections, supplier navigation, unique routes and aliases.');
