@@ -4,7 +4,7 @@ import { getPool } from '@/lib/db';
 import { requireAdmin,ok,fail,readJson } from '@/lib/http';
 import { jakartaDate,jakartaMonth,isValidDate,isValidMonth } from '@/lib/time';
 import { ensureFinanceTables } from '@/lib/finance-import';
-import {loadTikTokBalance,loadTikTokFlows} from '@/lib/tiktok-balance-db';
+import {loadTikTokBalance,loadMonthlyTikTokBalance,loadTikTokHistoryStart} from '@/lib/tiktok-balance-db';
 
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
@@ -56,15 +56,9 @@ export async function GET(req:Request){
  COALESCE(SUM(CASE WHEN status='pending' AND requested_date LIKE ? THEN amount ELSE 0 END),0) AS pending
  FROM affiliate_withdrawals`,[month+'%',month+'%',month+'%']);
  const tiktok=await loadTikTokBalance(conn,today,monthStart);
- const balance=tiktok?{startDate:tiktok.startDate,opening:n(tiktok.opening),paid:n(tiktok.paid),withdrawn:n(tiktok.withdrawn),pending:n(tiktok.pending),estimate:n(tiktok.estimate),assumedOpening:tiktok.assumedOpening}:null;
- let monthlyBalance:null|{from:string;to:string;opening:number;paid:number;withdrawn:number;pending:number;closing:number;partial:boolean}=null;
- if(tiktok&&monthEnd>=tiktok.startDate&&monthStart<=today){
-  const from=monthStart<tiktok.startDate?tiktok.startDate:monthStart,to=monthEnd<today?monthEnd:today;
-  const prior=await loadTikTokFlows(conn,tiktok.startDate,from,false);
-  const current=await loadTikTokFlows(conn,from,to);
-  const monthOpening=BigInt(tiktok.opening)+BigInt(prior.paid)-BigInt(prior.withdrawn);
-  monthlyBalance={from,to,opening:n(monthOpening),paid:n(current.paid),withdrawn:n(current.withdrawn),pending:n(current.pending),closing:n(monthOpening+BigInt(current.paid)-BigInt(current.withdrawn)),partial:from!==monthStart||to!==monthEnd};
- }
+ const balance=tiktok?{...tiktok,opening:n(tiktok.opening),paid:n(tiktok.paid),withdrawn:n(tiktok.withdrawn),pending:n(tiktok.pending),estimate:n(tiktok.estimate)}:null;
+ const monthly=await loadMonthlyTikTokBalance(conn,monthStart,monthEnd,today,tiktok);
+ const monthlyBalance=monthly?{...monthly,opening:n(monthly.opening),paid:n(monthly.paid),withdrawn:n(monthly.withdrawn),pending:n(monthly.pending),closing:n(monthly.closing)}:null;
  let total=0,p=1,entries:unknown[]=[];
  if(mode==='withdrawals'){
  const w=" WHERE requested_date LIKE ? OR (status='received' AND received_date LIKE ?)",args=[month+'%',month+'%'];
@@ -102,12 +96,21 @@ export async function POST(req:Request){
  let conn:PoolConnection|undefined;
  try{
  await ensureFinanceTables();conn=await getPool().getConnection();await conn.beginTransaction();
- if(action==='opening'){
- const startDate=clean(b.startDate,10),amount=b.amount;
- if(!isValidDate(startDate)||startDate>today||!validAmount(amount))throw new Error('Tanggal atau saldo awal tidak valid.');
+ if(action==='opening'||action==='opening.auto'){
  const [old]=await conn.query<RowDataPacket[]>('SELECT * FROM affiliate_opening_balance WHERE id=1 FOR UPDATE');
- await conn.execute('INSERT INTO affiliate_opening_balance (id,start_date,amount,updated_at) VALUES (1,?,?,?) ON DUPLICATE KEY UPDATE start_date=VALUES(start_date),amount=VALUES(amount),updated_at=VALUES(updated_at)',[startDate,amount,Date.now()]);
- await audit(conn,auth.user,'finance.opening','1',old[0]||null,{startDate,amount});
+ if((old.length?Number(old[0].updated_at):null)!==b.expectedOpeningVersion)throw new Error('Pengaturan saldo sudah berubah. Muat ulang halaman.');
+ if(action==='opening.auto'){
+  if(b.confirmAutomatic!==true)throw new Error('Konfirmasi penggunaan seluruh histori terlebih dahulu.');
+  if(old.length){await conn.execute('DELETE FROM affiliate_opening_balance WHERE id=1');await audit(conn,auth.user,'finance.opening.auto','1',old[0],{mode:'automatic',opening:0});}
+ }else{
+ const startDate=clean(b.startDate,10),amount=b.amount;
+ if(!isValidDate(startDate)||startDate<'2000-01-01'||startDate>today||!validAmount(amount))throw new Error('Tanggal atau saldo awal tidak valid.');
+ const earliest=await loadTikTokHistoryStart(conn,today);
+ if(earliest&&startDate>earliest&&b.acknowledgeHistory!==true)throw new Error('Tanggal mulai melewatkan histori. Konfirmasi saldo pembuka sudah mencakup transaksi sebelumnya atau gunakan mode otomatis.');
+ const updatedAt=Math.max(Date.now(),old.length?Number(old[0].updated_at)+1:0);
+ await conn.execute('INSERT INTO affiliate_opening_balance (id,start_date,amount,updated_at) VALUES (1,?,?,?) ON DUPLICATE KEY UPDATE start_date=VALUES(start_date),amount=VALUES(amount),updated_at=VALUES(updated_at)',[startDate,amount,updatedAt]);
+ await audit(conn,auth.user,'finance.opening','1',old[0]||null,{startDate,amount,acknowledgeHistory:b.acknowledgeHistory===true});
+ }
  }else if(action==='create'){
  const reference=clean(b.reference,120),requestedDate=clean(b.requestedDate,10),receivedDate=clean(b.receivedDate,10)||null,destination=clean(b.destination,120),note=clean(b.note,500),status=clean(b.status,16);
  const amount=b.amount,fee=b.fee;

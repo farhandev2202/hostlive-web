@@ -20,3 +20,8 @@ export function calculatePosition(anchor:PositionAnchor|null,cash:string|null,ti
  const total=complete?BigInt(cash)+BigInt(tiktok)+BigInt(fixedAssets)+BigInt(otherAssets):null;
  return {cashBank:cash,tiktok,fixedAssets,otherAssets,debt,totalAssets:total?.toString()??null,netWorth:total!==null&&debt!==null?(total-BigInt(debt)).toString():null,issues};
 }
+/** Pending commission is potential only; never add it to realized net worth. */
+export function potentialAssets(totalAssets:string|null,pending:string):string|null{
+ if(totalAssets===null||BigInt(pending)<0n)return null;
+ return (BigInt(totalAssets)+BigInt(pending)).toString();
+}

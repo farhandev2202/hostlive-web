@@ -1,5 +1,5 @@
 import {execute} from './db';
-import {loadTikTokBalance} from './tiktok-balance-db';
+import {loadTikTokBalance,loadPendingCommission} from './tiktok-balance-db';
 import type {PoolConnection,RowDataPacket} from 'mysql2/promise';
 import {parsePosition,type PositionAnchor} from './financial-position';
 import {assetTotals,calculateBalance,parseAsset,parseBalance,balanceKeys,type AssetRecord,type BalanceRecord} from './asset-finance';
@@ -54,7 +54,8 @@ export async function loadAssetFinance(conn:PoolConnection,date:string){
  const balance=exactAnchor?.legacy?mapBalance(snapshots[0]):null;
  const [dates]=await conn.query<RowDataPacket[]>('SELECT snapshot_date FROM balance_sheet_snapshots ORDER BY snapshot_date DESC LIMIT 120');
  const tiktok=await loadTikTokBalance(conn,date);
- return {date,assets,totals,balance,exactAnchor,report:balance?calculateBalance(balance,totals.bookValue):null,snapshotDates:dates.map(r=>String(r.snapshot_date)),tiktokEstimate:tiktok?.estimate??null,tiktokAssumedOpening:tiktok?.assumedOpening??false};
+ const pendingCommission=await loadPendingCommission(conn,date);
+ return {date,assets,totals,balance,exactAnchor,report:balance?calculateBalance(balance,totals.bookValue):null,snapshotDates:dates.map(r=>String(r.snapshot_date)),pendingCommission,tiktokDetails:tiktok,tiktokEstimate:tiktok?.estimate??null,tiktokAssumedOpening:tiktok?.assumedOpening??false};
 }
 export function balanceJson(b:BalanceRecord|Omit<BalanceRecord,'updatedAt'>){
  return JSON.stringify({...Object.fromEntries(balanceKeys.map(k=>[k,b[k]])),note:b.note});

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {parsePosition,calculatePosition} from '../lib/financial-position';
+import {parsePosition,calculatePosition,potentialAssets} from '../lib/financial-position';
 const date='2026-12-08',a={date,cashBank:21000000,debt:5000000,otherAssets:0,note:'',updatedAt:1,legacy:false};
 assert.ok(parsePosition(a,date));
 assert.equal(parsePosition({...a,cashBank:null},date),null);
@@ -13,4 +13,7 @@ assert.equal(calculatePosition(null,'1000000','5000000','2000000','500000').netW
 assert.equal(calculatePosition(a,'25500000',null,'2000000','0').totalAssets,null);
 assert.equal(calculatePosition(a,'-1','5000000','2000000','0').netWorth,null);
 assert.equal(calculatePosition(a,'25500000','5000000','2000000','-6000000').netWorth,null);
+assert.equal(potentialAssets('3554276','2895152'),'6449428');
+assert.equal(potentialAssets(null,'2895152'),null);
+assert.equal(potentialAssets('3554276','-1'),null);
 console.log('PASS: simplified position, derived net worth, debt movements and missing/negative balance guards.');
