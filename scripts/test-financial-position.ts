@@ -8,6 +8,8 @@ assert.equal(parsePosition({...a,otherAssets:1.5},date),null);
 const p=calculatePosition(a,'25500000','5000000','2000000','-1000000');
 assert.equal(p.totalAssets,'32500000');assert.equal(p.debt,'4000000');assert.equal(p.netWorth,'28500000');
 assert.equal(calculatePosition(null,null,'5000000','2000000','0').netWorth,null);
+assert.equal(calculatePosition(null,'0','5000000','2000000','0').netWorth,'7000000');
+assert.equal(calculatePosition(null,'1000000','5000000','2000000','500000').netWorth,'7500000');
 assert.equal(calculatePosition(a,'25500000',null,'2000000','0').totalAssets,null);
 assert.equal(calculatePosition(a,'-1','5000000','2000000','0').netWorth,null);
 assert.equal(calculatePosition(a,'25500000','5000000','2000000','-6000000').netWorth,null);

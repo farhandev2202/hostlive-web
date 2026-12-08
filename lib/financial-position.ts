@@ -9,14 +9,14 @@ export function parsePosition(body:Record<string,unknown>,today=jakartaDate()):P
  return {date,cashBank,debt,otherAssets,note};
 }
 export function calculatePosition(anchor:PositionAnchor|null,cash:string|null,tiktok:string|null,fixedAssets:string,debtChange:string):Position{
- const debt=anchor?(BigInt(anchor.debt)+BigInt(debtChange)).toString():null,otherAssets=anchor?String(anchor.otherAssets):null;
+ const debt=(BigInt(anchor?.debt??0)+BigInt(debtChange)).toString(),otherAssets=String(anchor?.otherAssets??0);
  const issues:string[]=[];
- if(!anchor)issues.push('Atur saldo awal uang dan utang terlebih dahulu.');
+ if(cash===null)issues.push('Perkiraan kas tidak tersedia.');
  if(tiktok===null)issues.push('Atur saldo awal TikTok di Komisi & saldo.');
  if(cash!==null&&BigInt(cash)<0n)issues.push('Perkiraan uang negatif. Periksa transaksi dan koreksi saldo.');
  if(tiktok!==null&&BigInt(tiktok)<0n)issues.push('Estimasi saldo TikTok negatif. Periksa saldo awal dan import.');
  if(debt!==null&&BigInt(debt)<0n)issues.push('Perkiraan utang negatif. Periksa pembayaran pokok atau saldo awal.');
- const complete=anchor!==null&&cash!==null&&tiktok!==null&&debt!==null&&otherAssets!==null&&issues.length===0;
+ const complete=cash!==null&&tiktok!==null&&debt!==null&&otherAssets!==null&&issues.length===0;
  const total=complete?BigInt(cash)+BigInt(tiktok)+BigInt(fixedAssets)+BigInt(otherAssets):null;
  return {cashBank:cash,tiktok,fixedAssets,otherAssets,debt,totalAssets:total?.toString()??null,netWorth:total!==null&&debt!==null?(total-BigInt(debt)).toString():null,issues};
 }

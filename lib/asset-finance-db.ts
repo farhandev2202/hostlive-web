@@ -1,4 +1,5 @@
 import {execute} from './db';
+import {loadTikTokBalance} from './tiktok-balance-db';
 import type {PoolConnection,RowDataPacket} from 'mysql2/promise';
 import {parsePosition,type PositionAnchor} from './financial-position';
 import {assetTotals,calculateBalance,parseAsset,parseBalance,balanceKeys,type AssetRecord,type BalanceRecord} from './asset-finance';
@@ -52,15 +53,8 @@ export async function loadAssetFinance(conn:PoolConnection,date:string){
  const exactAnchor=snapshots.length?mapPositionAnchor(snapshots[0]):null;
  const balance=exactAnchor?.legacy?mapBalance(snapshots[0]):null;
  const [dates]=await conn.query<RowDataPacket[]>('SELECT snapshot_date FROM balance_sheet_snapshots ORDER BY snapshot_date DESC LIMIT 120');
- const [opening]=await conn.query<RowDataPacket[]>('SELECT start_date,CAST(amount AS CHAR) AS amount FROM affiliate_opening_balance WHERE id=1 AND start_date<=?',[date]);
- let tiktokEstimate:string|null=null;
- if(opening.length){
-  const start=String(opening[0].start_date);
-  const [paid]=await conn.query<RowDataPacket[]>("SELECT CAST(COALESCE(SUM(actual),0) AS CHAR) AS amount FROM affiliate_finance_orders WHERE finance_status='paid' AND settled_date BETWEEN ? AND ?",[start,date]);
-  const [withdrawn]=await conn.query<RowDataPacket[]>("SELECT CAST(COALESCE(SUM(amount),0) AS CHAR) AS amount FROM affiliate_withdrawals WHERE status='received' AND received_date BETWEEN ? AND ?",[start,date]);
-  tiktokEstimate=(BigInt(opening[0].amount)+BigInt(paid[0].amount)-BigInt(withdrawn[0].amount)).toString();
- }
- return {date,assets,totals,balance,exactAnchor,report:balance?calculateBalance(balance,totals.bookValue):null,snapshotDates:dates.map(r=>String(r.snapshot_date)),tiktokEstimate};
+ const tiktok=await loadTikTokBalance(conn,date);
+ return {date,assets,totals,balance,exactAnchor,report:balance?calculateBalance(balance,totals.bookValue):null,snapshotDates:dates.map(r=>String(r.snapshot_date)),tiktokEstimate:tiktok?.estimate??null,tiktokAssumedOpening:tiktok?.assumedOpening??false};
 }
 export function balanceJson(b:BalanceRecord|Omit<BalanceRecord,'updatedAt'>){
  return JSON.stringify({...Object.fromEntries(balanceKeys.map(k=>[k,b[k]])),note:b.note});

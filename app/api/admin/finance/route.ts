@@ -4,6 +4,7 @@ import { getPool } from '@/lib/db';
 import { requireAdmin,ok,fail,readJson } from '@/lib/http';
 import { jakartaDate,jakartaMonth,isValidDate,isValidMonth } from '@/lib/time';
 import { ensureFinanceTables } from '@/lib/finance-import';
+import {loadTikTokBalance,loadTikTokFlows} from '@/lib/tiktok-balance-db';
 
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
@@ -49,25 +50,20 @@ export async function GET(req:Request){
  const [periodCommission]=await conn.query<RowDataPacket[]>("SELECT COALESCE(SUM(CASE WHEN finance_status='paid' AND settled_date BETWEEN ? AND ? THEN actual ELSE 0 END),0) AS paid, COALESCE(SUM(CASE WHEN finance_status='pending' AND order_date BETWEEN ? AND ? THEN estimate ELSE 0 END),0) AS pending FROM affiliate_finance_orders",[monthStart,today<monthEnd?today:monthEnd,monthStart,today<monthEnd?today:monthEnd]);
  const [latest]=await conn.query<RowDataPacket[]>('SELECT MAX(imported_at) AS latest FROM affiliate_finance_orders');
  const lastImport=latest[0]?.latest==null?null:n(latest[0].latest);
- const [opening]=await conn.query<RowDataPacket[]>('SELECT * FROM affiliate_opening_balance WHERE id=1');
  const [withdrawTotals]=await conn.query<RowDataPacket[]>(`SELECT
  COALESCE(SUM(CASE WHEN status='received' AND received_date LIKE ? THEN amount ELSE 0 END),0) AS gross,
  COALESCE(SUM(CASE WHEN status='received' AND received_date LIKE ? THEN amount-fee ELSE 0 END),0) AS net,
  COALESCE(SUM(CASE WHEN status='pending' AND requested_date LIKE ? THEN amount ELSE 0 END),0) AS pending
  FROM affiliate_withdrawals`,[month+'%',month+'%',month+'%']);
+ const tiktok=await loadTikTokBalance(conn,today,monthStart);
+ const balance=tiktok?{startDate:tiktok.startDate,opening:n(tiktok.opening),paid:n(tiktok.paid),withdrawn:n(tiktok.withdrawn),pending:n(tiktok.pending),estimate:n(tiktok.estimate),assumedOpening:tiktok.assumedOpening}:null;
  let monthlyBalance:null|{from:string;to:string;opening:number;paid:number;withdrawn:number;pending:number;closing:number;partial:boolean}=null;
- let balance:null|{startDate:string;opening:number;paid:number;withdrawn:number;pending:number;estimate:number}=null;
- if(opening.length){const o=opening[0],start=String(o.start_date),today=jakartaDate();
- const [paid]=await conn.query<RowDataPacket[]>("SELECT COALESCE(SUM(actual),0) AS total FROM affiliate_finance_orders WHERE finance_status='paid' AND settled_date BETWEEN ? AND ?",[start,today]);
- const [w]=await conn.query<RowDataPacket[]>("SELECT COALESCE(SUM(CASE WHEN status='received' AND received_date BETWEEN ? AND ? THEN amount ELSE 0 END),0) AS received,COALESCE(SUM(CASE WHEN status='pending' AND requested_date BETWEEN ? AND ? THEN amount ELSE 0 END),0) AS pending FROM affiliate_withdrawals",[start,today,start,today]);
- balance={startDate:start,opening:n(o.amount),paid:n(paid[0].total),withdrawn:n(w[0].received),pending:n(w[0].pending),estimate:n(o.amount)+n(paid[0].total)-n(w[0].received)};
- if(monthEnd>=start&&monthStart<=today){
- const from=monthStart<start?start:monthStart,to=monthEnd<today?monthEnd:today;
- const [cp]=await conn.query<RowDataPacket[]>("SELECT COALESCE(SUM(CASE WHEN settled_date < ? THEN actual ELSE 0 END),0) AS prior,COALESCE(SUM(CASE WHEN settled_date >= ? THEN actual ELSE 0 END),0) AS current FROM affiliate_finance_orders WHERE finance_status='paid' AND settled_date BETWEEN ? AND ?",[from,from,start,to]);
- const [cw]=await conn.query<RowDataPacket[]>("SELECT COALESCE(SUM(CASE WHEN status='received' AND received_date>=? AND received_date<? THEN amount ELSE 0 END),0) AS prior,COALESCE(SUM(CASE WHEN status='received' AND received_date BETWEEN ? AND ? THEN amount ELSE 0 END),0) AS current,COALESCE(SUM(CASE WHEN status='pending' AND requested_date BETWEEN ? AND ? THEN amount ELSE 0 END),0) AS pending FROM affiliate_withdrawals",[start,from,from,to,from,to]);
- const monthOpening=n(o.amount)+n(cp[0].prior)-n(cw[0].prior),monthPaid=n(cp[0].current),monthWithdrawn=n(cw[0].current);
- monthlyBalance={from,to,opening:monthOpening,paid:monthPaid,withdrawn:monthWithdrawn,pending:n(cw[0].pending),closing:monthOpening+monthPaid-monthWithdrawn,partial:from!==monthStart||to!==monthEnd};
- }
+ if(tiktok&&monthEnd>=tiktok.startDate&&monthStart<=today){
+  const from=monthStart<tiktok.startDate?tiktok.startDate:monthStart,to=monthEnd<today?monthEnd:today;
+  const prior=await loadTikTokFlows(conn,tiktok.startDate,from,false);
+  const current=await loadTikTokFlows(conn,from,to);
+  const monthOpening=BigInt(tiktok.opening)+BigInt(prior.paid)-BigInt(prior.withdrawn);
+  monthlyBalance={from,to,opening:n(monthOpening),paid:n(current.paid),withdrawn:n(current.withdrawn),pending:n(current.pending),closing:n(monthOpening+BigInt(current.paid)-BigInt(current.withdrawn)),partial:from!==monthStart||to!==monthEnd};
  }
  let total=0,p=1,entries:unknown[]=[];
  if(mode==='withdrawals'){

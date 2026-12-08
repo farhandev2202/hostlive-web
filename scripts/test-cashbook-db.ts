@@ -26,7 +26,7 @@ async function main(){
   await syncAssetPayment(conn,id,{name:'Laptop',cost:400000,acquiredDate:'2001-06-25'},true,1);
   await syncAssetPayment(conn,id,{name:'Laptop',cost:400000,acquiredDate:'2001-06-25'},true,2);
   const missing=await loadCashbook(conn,'2001-06-01',date);
-  assert.equal(missing.estimated,null);assert.deepEqual(missing.totals,{incoming:'1790000',outgoing:'600000',net:'1190000'});assert.equal(missing.movements.length,5);
+  assert.equal(missing.estimated,'1190000');assert.equal(missing.anchor,null);assert.equal((await loadPosition(conn,date,'2000000','400000')).position.netWorth,'3590000');assert.deepEqual(missing.totals,{incoming:'1790000',outgoing:'600000',net:'1190000'});assert.equal(missing.movements.length,5);
   const b={date:'2001-06-01',cash:100000,bank:900000,tiktok:0,receivables:0,otherCurrent:0,otherNonCurrent:0,shortDebt:0,longDebt:0,capital:1000000,retained:0,note:''};
   await conn.execute('INSERT INTO balance_sheet_snapshots VALUES(?,?,1,1)',[b.date,balanceJson(b)]);
   const report=await loadCashbook(conn,'2001-06-01',date);assert.equal(report.estimated,'1690000');assert.equal(report.anchor?.amount,'1000000');

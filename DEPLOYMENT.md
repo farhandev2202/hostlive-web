@@ -60,3 +60,7 @@ Cashbook reads received TikTok withdrawals net of fees, recorded operating expen
 ## Simplified internal financial position
 
 The Neraca page now uses a confirmed end-of-day anchor with combined cash/bank, outstanding debt, and optional other assets. The anchor is stored inside the existing snapshot JSON; earlier full balance fields are retained. Cash and debt roll forward only for transactions dated after the anchor. TikTok balance remains sourced from the existing affiliate opening balance and settled commission/received withdrawal data; fixed asset value comes from the register. Missing or negative balances prevent a misleading total. Other asset balances require manual correction. Net worth is assets minus debt, not an independently reconciled statutory balance sheet or automatic retained earnings journal.
+
+## Automatic provisional zero opening
+
+When no TikTok opening exists, the balance is calculated from all recorded paid commissions and received withdrawals through the selected date with an assumed opening of zero. No database opening row is created. Komisi & saldo and Neraca share the exact date-based aggregation. Cash and debt likewise use all recorded cash movements when no confirmed end-of-day anchor exists; other assets provisionally start at zero. UI labels the figures as estimates and provides confirmation/correction links. Explicit opening dates and confirmed cash anchors take precedence. Incomplete history can produce negative balances; the internal position total is withheld in that case. No schema change is required beyond v10.

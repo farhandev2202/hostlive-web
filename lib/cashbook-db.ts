@@ -23,18 +23,16 @@ export async function positionAnchorFor(conn:PoolConnection,date:string):Promise
 export async function cashPosition(conn:PoolConnection,date:string){
  const base=await positionAnchorFor(conn,date);
  const anchor=base?{date:base.date,amount:String(base.cashBank)}:null;
- if(!anchor)return {anchor,estimated:null};
- const [rows]=await conn.query<RowDataPacket[]>(`SELECT CAST(COALESCE(SUM(CASE WHEN direction='in' THEN CAST(amount AS DECIMAL(30,0)) ELSE -CAST(amount AS DECIMAL(30,0)) END),0) AS CHAR) AS net FROM (${union}) flows WHERE entry_date>? AND entry_date<=?`,[anchor.date,date]);
- return {anchor,estimated:(BigInt(anchor.amount)+BigInt(rows[0].net)).toString()};
+ const lower=anchor?'entry_date>? AND ':'';
+ const [rows]=await conn.query<RowDataPacket[]>(`SELECT CAST(COALESCE(SUM(CASE WHEN direction='in' THEN CAST(amount AS DECIMAL(30,0)) ELSE -CAST(amount AS DECIMAL(30,0)) END),0) AS CHAR) AS net FROM (${union}) flows WHERE ${lower}entry_date<=?`,anchor?[anchor.date,date]:[date]);
+ return {anchor,estimated:(BigInt(anchor?.amount??'0')+BigInt(rows[0].net)).toString()};
 }
 export async function loadPosition(conn:PoolConnection,date:string,tiktok:string|null,fixedAssets:string){
  const base=await positionAnchorFor(conn,date);
  const cash=await cashPosition(conn,date);
- let change='0';
- if(base){
-  const [rows]=await conn.query<RowDataPacket[]>("SELECT CAST(COALESCE(SUM(CASE WHEN kind='loan' THEN amount ELSE -amount END),0) AS CHAR) AS delta FROM cashbook_entries WHERE asset_id IS NULL AND kind IN ('loan','repayment') AND entry_date>? AND entry_date<=?",[base.date,date]);
-  change=String(rows[0].delta);
- }
+ const lower=base?'entry_date>? AND ':'';
+ const [rows]=await conn.query<RowDataPacket[]>(`SELECT CAST(COALESCE(SUM(CASE WHEN kind='loan' THEN amount ELSE -amount END),0) AS CHAR) AS delta FROM cashbook_entries WHERE asset_id IS NULL AND kind IN ('loan','repayment') AND ${lower}entry_date<=?`,base?[base.date,date]:[date]);
+ const change=String(rows[0].delta);
  return {base,position:calculatePosition(base,cash.estimated,tiktok,fixedAssets,change)};
 }
 export async function loadCashbook(conn:PoolConnection,from:string,to:string){
