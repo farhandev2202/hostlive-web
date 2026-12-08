@@ -35,6 +35,11 @@ export function useSessions(filters: SessionFilters = {}) {
     sessions: filters.status ? sessions.filter(s => s.status === filters.status) : sessions,
     loading: request.month !== month || request.loading,
     error: request.month === month ? request.error : null,
+    replaceSession: (updated:Session) => {
+      ++generation.current;
+      setSnapshot(current=>current&&current.month===month?{...current,sessions:current.sessions.map(s=>s.id===updated.id?updated:s)}:current);
+      setRequest({month,loading:false,error:null});
+    },
     refetch: fetchSessions,
   };
 }

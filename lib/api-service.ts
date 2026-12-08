@@ -92,7 +92,7 @@ export async function getMe() {
 export async function getSessions(scope: 'own' | 'running' | 'open' | 'all' = 'own', month?: string) {
   const params = new URLSearchParams({ scope });
   if (month && (scope === 'all' || scope === 'own')) params.set('month', month);
-  return fetchApi<{ sessions: any[] }>(`/api/sessions?${params}`);
+  return fetchApi<{ sessions: any[] }>(`/api/sessions?${params}`,{cache:"no-store"});
 }
 
 export async function startSession(studioId: string, slotStart: number, slotEnd?:number,workKey?:string) {

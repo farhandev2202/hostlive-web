@@ -71,7 +71,7 @@ export default function SessionsPage() {
   const [success, setSuccess] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const { sessions, loading, error: fetchError, refetch } = useSessions({ month: filterMonth });
+  const { sessions, loading, error: fetchError, refetch,replaceSession } = useSessions({ month: filterMonth });
 
   useEffect(() => {
     if (!authLoading && !user) {
@@ -367,7 +367,7 @@ export default function SessionsPage() {
         </CardContent>
       </Card>
 
-      {correctionTarget&&<SessionCorrectionDialog key={correctionTarget.id} session={correctionTarget} hosts={hosts} studios={studios} onClose={()=>setCorrectionTarget(null)} onSaved={async()=>{setSuccess("Sesi berhasil dikoreksi. Periksa verifikasi dan pesanan luar jam jika ada.");setSelectedIds(new Set());await refetch()}} onResultEdit={()=>{openEdit(correctionTarget);setCorrectionTarget(null)}}/>}
+      {correctionTarget&&<SessionCorrectionDialog key={correctionTarget.id} session={correctionTarget} hosts={hosts} studios={studios} onClose={()=>setCorrectionTarget(null)} onSaved={async(updated)=>{replaceSession(updated);setSuccess("Sesi berhasil disimpan: "+updated.hostName+" · "+hhmm(updated.slotStart)+"–"+hhmm(updated.slotEnd));setSelectedIds(new Set());await refetch()}} onResultEdit={()=>{openEdit(correctionTarget);setCorrectionTarget(null)}}/>}
       {editTarget && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs" role="dialog" aria-modal="true">
           <Card className="w-full max-w-lg shadow-2xl">

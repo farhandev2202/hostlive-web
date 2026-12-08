@@ -7,6 +7,7 @@ import {primaryAllowed} from './studio-config';
 import {findCorrectionConflict,correctionKey,parseSessionCorrection,planCorrectionOrders,type CorrectionOrder} from './session-correction';
 import type {Host,Session} from './types';
 import {isDuplicateKey} from './db';
+import {isValidId} from './validate';
 import {jakartaDate,WIB_OFFSET_MS,hhmm} from './time';
 
 export class CorrectionError extends Error{constructor(message:string,public status=409){super(message)}}
@@ -16,7 +17,12 @@ export async function prepareSessionCorrection(conn:PoolConnection,id:string,bod
  if(!rows.length)throw new CorrectionError('Sesi tidak ditemukan.',404);
  const before=mapSession(rows[0]);
  if(before.status!=='selesai'||before.coverOf||before.endedAt===null)throw new CorrectionError('Hanya sesi utama yang sudah selesai dapat dikoreksi.');
- const input=parseSessionCorrection(body,before.date,Date.now());
+ const quick=body.action==='changeHost';
+ if(quick&&(!isValidId(body.hostId)||!isValidId(body.expectedHostId)))throw new CorrectionError('Host tidak valid.',400);
+ if(quick&&body.expectedHostId!==before.hostId)throw new CorrectionError('Host sesi sudah berubah. Muat ulang sebelum mengedit.');
+ const reason=typeof body.reason==='string'?body.reason.trim():'';
+ if(quick&&reason.length>300)throw new CorrectionError('Alasan maksimal 300 karakter.',400);
+ const input=quick?{hostId:String(body.hostId),studioId:before.studioId,slotStart:before.slotStart,slotEnd:before.slotEnd,startedAt:before.startedAt,endedAt:before.endedAt,reason:reason||'Koreksi host sesi'}:parseSessionCorrection(body,before.date,Date.now());
  if(!input)throw new CorrectionError('Periksa host, studio, jam, waktu aktual dan alasan perubahan (5–300 karakter).',400);
  const next:Session={...before,...input,ownerUid:input.hostId===before.hostId?before.ownerUid:input.hostId,verified:false};
 
@@ -27,7 +33,7 @@ export async function prepareSessionCorrection(conn:PoolConnection,id:string,bod
  if(!hosts.length||hosts[0].role!=='host'||next.hostId!==before.hostId&&(!hosts[0].active||hosts[0].archived))throw new CorrectionError('Pilih host aktif yang valid.',400);
  if(!studios.length||next.studioId!==before.studioId&&(!studios[0].active||studios[0].archived))throw new CorrectionError('Pilih studio aktif yang valid.',400);
  if((next.hostId!==before.hostId||next.studioId!==before.studioId)&&!primaryAllowed(mapStudio(studios[0]),next.hostId))throw new CorrectionError('Host tidak diizinkan di studio tujuan.',403);
- const workKey=body.workChoice;
+ const workKey=quick?undefined:body.workChoice;
  let workChoice:import('./session-work-plan').SessionWorkChoice|undefined;
  if(workKey!==undefined&&workKey!==''){
   if(typeof workKey!=='string'||workKey.length>1000)throw new CorrectionError('Opsi jam kerja tidak valid.',400);
@@ -63,12 +69,13 @@ export async function prepareSessionCorrection(conn:PoolConnection,id:string,bod
  const months=[...new Set([before.date.slice(0,7),...([before.startedAt,before.endedAt,next.startedAt,next.endedAt] as number[]).map(ms=>jakartaDate(new Date(ms+WIB_OFFSET_MS)).slice(0,7)),...touched.flatMap(o=>[o.orderDate.slice(0,7),...(o.adjustmentMonth?[o.adjustmentMonth]:[])])])];
  const [locked]=await conn.query<RowDataPacket[]>("SELECT month FROM month_report_status WHERE status='final' AND month IN ("+months.map(()=>'?').join(',')+") FOR UPDATE",months);
  if(locked.length)throw new CorrectionError('Laporan bulan '+locked.map(x=>x.month).join(', ')+' sudah final. Buka kembali sebelum koreksi.');
- if(!original.length&&[before.gmv,before.commission,before.closings].some(n=>n!==null&&n!==0))throw new CorrectionError('Sesi memiliki hasil lama tanpa order sumber. Perlu rekonsiliasi sebelum koreksi.');
+ const unchangedAttribution=before.studioId===next.studioId&&before.startedAt===next.startedAt&&before.endedAt===next.endedAt;
+ if(!unchangedAttribution&&!original.length&&[before.gmv,before.commission,before.closings].some(n=>n!==null&&n!==0))throw new CorrectionError('Sesi memiliki hasil lama tanpa order sumber. Perlu rekonsiliasi sebelum koreksi.');
  const sum=(list:OrderRow[])=>{
   const valid=list.filter(o=>o.paymentStatus.toLowerCase()!=='tidak memenuhi syarat');
   return {gmv:valid.reduce((n,o)=>n+BigInt(o.gmv),0n).toString(),commission:valid.reduce((n,o)=>n+BigInt(o.commission),0n).toString(),closings:valid.length};
  };
- const totals=original.length||attached.length?sum(attached):{gmv:before.gmv===null?null:String(before.gmv),commission:before.commission===null?null:String(before.commission),closings:before.closings};
+ const totals=!unchangedAttribution&&(original.length||attached.length)?sum(attached):{gmv:rows[0].gmv==null?null:String(rows[0].gmv),commission:rows[0].commission==null?null:String(rows[0].commission),closings:before.closings};
  const preview={before:{hostName:before.hostName,studioName:before.studioName,slotStart:before.slotStart,slotEnd:before.slotEnd,startedAt:before.startedAt,endedAt:before.endedAt,gmv:before.gmv,commission:before.commission,closings:before.closings,verified:before.verified},after:{hostName:next.hostName,studioName:next.studioName,slotStart:next.slotStart,slotEnd:next.slotEnd,startedAt:next.startedAt,endedAt:next.endedAt,...totals},linked:attached.length,added:changes.filter(o=>o.sessionId===id).length,unlinked:changes.filter(o=>o.sessionId===null).length,preservedOther:source.filter(o=>o.sessionId!==null&&o.sessionId!==id).length};
  const key=correctionKey([before,input,workChoice,next.hostName,next.hostInitials,next.studioName,source,preview]);
  return {before,next,input,workChoice,source,planned,changes,totals,preview,key};

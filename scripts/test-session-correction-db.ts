@@ -32,6 +32,16 @@ async function main(){
   await conn.execute("INSERT INTO order_adjustments VALUES ('old','session-a','host-a','2001-02'),('keep','session-a','host-a','2001-02')");
   const input={hostId:'host-b',studioId:'studio-a',slotStart:480,slotEnd:540,startedAt:at(480),endedAt:at(540),reason:'Salah host'};
   const actor={id:'admin-a',name:'Admin'} as Host;
+  // Quick host transfer derives the original schedule on the server and preserves totals.
+  await conn.beginTransaction();
+  const quick=await prepareSessionCorrection(conn,'session-a',{action:'changeHost',hostId:'host-b',expectedHostId:'host-a'});
+  assert.equal(quick.next.startedAt,at(480));assert.equal(quick.next.endedAt,at(540));assert.equal(quick.next.slotStart,480);
+  await applySessionCorrection(conn,quick,actor);
+  const [saved]=await conn.query<RowDataPacket[]>("SELECT host_id,host_name,host_initials,owner_uid,gmv,commission,viewers,started_at,ended_at FROM sessions WHERE id='session-a'");
+  assert.equal(saved[0].host_id,'host-b');assert.equal(saved[0].host_name,'B');assert.equal(saved[0].host_initials,'B');assert.equal(saved[0].owner_uid,'host-b');assert.equal(Number(saved[0].gmv),120);assert.equal(Number(saved[0].commission),12);assert.equal(Number(saved[0].viewers),10);assert.equal(Number(saved[0].started_at),at(480));assert.equal(Number(saved[0].ended_at),at(540));
+  await conn.rollback();
+  await conn.beginTransaction();await assert.rejects(()=>prepareSessionCorrection(conn,'session-a',{action:'changeHost',hostId:'host-b',expectedHostId:'other'}),(e:unknown)=>e instanceof CorrectionError&&e.message.includes('berubah'));await conn.rollback();
+  await conn.beginTransaction();await conn.execute("UPDATE sessions SET gmv=777,commission=77,closings=3 WHERE id='session-a'");await conn.execute("UPDATE tiktok_orders SET session_id=NULL WHERE session_id='session-a'");const legacy=await prepareSessionCorrection(conn,'session-a',{action:'changeHost',hostId:'host-b',expectedHostId:'host-a'});await applySessionCorrection(conn,legacy,actor);const [legacySaved]=await conn.query<RowDataPacket[]>("SELECT host_name,gmv,commission,closings FROM sessions WHERE id='session-a'");assert.equal(legacySaved[0].host_name,'B');assert.equal(Number(legacySaved[0].gmv),777);assert.equal(Number(legacySaved[0].commission),77);assert.equal(Number(legacySaved[0].closings),3);await conn.rollback();
   // Existing same-studio overlap (early start in following slot) must not prevent changing the owner.
   await conn.execute("INSERT INTO sessions VALUES ('adjacent','host-c','host-c','C','C','studio-a','Studio A',?,540,600,0,?,?,0,NULL,NULL,NULL,'selesai',0,NULL,NULL,NULL)",[date,at(539),at(600)]);
   await conn.beginTransaction();
