@@ -16,6 +16,11 @@ export const sampleTableSql = `CREATE TABLE IF NOT EXISTS supplier_samples (
   product VARCHAR(160) NOT NULL,
   quantity INT UNSIGNED NOT NULL,
   unit_price INT UNSIGNED NULL,
+  ownership ENUM('unknown','owned','rented') NOT NULL DEFAULT 'unknown',
+  due_date CHAR(10) NULL,
+  returned_date CHAR(10) NULL,
+  rental_fee BIGINT NULL,
+  terms VARCHAR(500) NOT NULL DEFAULT '',
   received_date CHAR(10) NOT NULL,
   note VARCHAR(500) NOT NULL DEFAULT '',
   created_at BIGINT NOT NULL,
@@ -33,5 +38,10 @@ export async function ensureSupplierTables() {
   const columns = await query<RowDataPacket>("SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='supplier_samples' AND COLUMN_NAME='unit_price'");
   if (!columns.length) {
     await execute('ALTER TABLE supplier_samples ADD COLUMN unit_price INT UNSIGNED NULL AFTER quantity, ADD CONSTRAINT chk_sample_price CHECK (unit_price IS NULL OR unit_price BETWEEN 0 AND 1000000000)');
+  }
+  const additions={ownership:"ENUM('unknown','owned','rented') NOT NULL DEFAULT 'unknown'",due_date:"CHAR(10) NULL",returned_date:"CHAR(10) NULL",rental_fee:"BIGINT NULL",terms:"VARCHAR(500) NOT NULL DEFAULT ''"} as const;
+  for(const [column,definition] of Object.entries(additions)){
+    const found=await query<RowDataPacket>("SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='supplier_samples' AND COLUMN_NAME=?",[column]);
+    if(!found.length)await execute('ALTER TABLE supplier_samples ADD COLUMN '+column+' '+definition);
   }
 }

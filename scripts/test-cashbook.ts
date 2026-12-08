@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {parseCashEntry,cashTotals,estimateCash} from '../lib/cashbook';
+const today='2026-12-08';
+const base={date:'2026-12-07',kind:'capital',amount:500000,description:'Tambahan modal'};
+assert.ok(parseCashEntry(base,today));assert.equal(parseCashEntry({...base,kind:'expense'},today),null);
+assert.equal(parseCashEntry({...base,amount:0},today),null);assert.equal(parseCashEntry({...base,date:'2026-12-09'},today),null);
+const movements=[{date:'2026-12-06',direction:'in' as const,amount:'100'},{date:'2026-12-07',direction:'in' as const,amount:'1000'},{date:'2026-12-08',direction:'out' as const,amount:'400'}];
+assert.deepEqual(cashTotals(movements),{incoming:'1100',outgoing:'400',net:'700'});
+assert.equal(estimateCash(null,movements,today),null);
+assert.equal(estimateCash({date:'2026-12-06',amount:'10000'},movements,today),'10600');
+assert.equal(estimateCash({date:today,amount:'12345'},movements,today),'12345');
+console.log('PASS: cash movement validation, exact totals, confirmed end-of-day anchor and no double-counting.');

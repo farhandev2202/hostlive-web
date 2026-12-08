@@ -16,6 +16,11 @@ async function main() {
     assert.equal(rows[0].name,'TEST SUPPLIER');
     assert.equal(Number(rows[0].quantity),2);
     assert.equal(Number(rows[0].total),50000);
+    const [legacy]=await connection.query<RowDataPacket[]>("SELECT ownership FROM supplier_samples WHERE id=?",[sampleId]);assert.equal(legacy[0].ownership,"unknown");
+    await connection.execute("UPDATE supplier_samples SET ownership=?,due_date=?,rental_fee=?,terms=? WHERE id=?",["rented","2026-12-20",50000,"Kembali sesuai kontrak",sampleId]);
+    const [rented]=await connection.query<RowDataPacket[]>("SELECT ownership,due_date,rental_fee,terms FROM supplier_samples WHERE id=?",[sampleId]);assert.equal(rented[0].ownership,"rented");assert.equal(rented[0].due_date,"2026-12-20");assert.equal(Number(rented[0].rental_fee),50000);
+    await connection.execute("UPDATE supplier_samples SET returned_date=? WHERE id=?",["2026-12-07",sampleId]);
+    const [returned]=await connection.query<RowDataPacket[]>("SELECT returned_date FROM supplier_samples WHERE id=?",[sampleId]);assert.equal(returned[0].returned_date,"2026-12-07");
     await assert.rejects(connection.execute('DELETE FROM suppliers WHERE id=?',[supplierId]),{code:'ER_ROW_IS_REFERENCED_2'});
     await assert.rejects(connection.execute('UPDATE supplier_samples SET supplier_id=? WHERE id=?',[randomUUID(),sampleId]),{code:'ER_NO_REFERENCED_ROW_2'});
     await connection.execute('UPDATE supplier_samples SET quantity=? WHERE id=?',[3,sampleId]);

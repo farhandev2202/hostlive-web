@@ -232,6 +232,11 @@ CREATE TABLE IF NOT EXISTS supplier_samples (
   product VARCHAR(160) NOT NULL,
   quantity INT UNSIGNED NOT NULL,
   unit_price INT UNSIGNED NULL,
+  ownership ENUM('unknown','owned','rented') NOT NULL DEFAULT 'unknown',
+  due_date CHAR(10) NULL,
+  returned_date CHAR(10) NULL,
+  rental_fee BIGINT NULL,
+  terms VARCHAR(500) NOT NULL DEFAULT '',
   received_date CHAR(10) NOT NULL,
   note VARCHAR(500) NOT NULL DEFAULT '',
   created_at BIGINT NOT NULL,
@@ -319,3 +324,28 @@ CREATE TABLE IF NOT EXISTS studio_work_rules (
  PRIMARY KEY(studio_id,effective_date),
  CONSTRAINT fk_work_rules_studio FOREIGN KEY(studio_id) REFERENCES studios(id) ON DELETE CASCADE
  ) ENGINE=InnoDB;
+
+-- Asset register and independently entered balance snapshots
+CREATE TABLE IF NOT EXISTS fixed_assets (
+ id CHAR(36) PRIMARY KEY, name VARCHAR(120) NOT NULL, category VARCHAR(32) NOT NULL, location VARCHAR(120) NOT NULL,
+ acquired_date CHAR(10) NOT NULL, quantity INT UNSIGNED NOT NULL, cost BIGINT NOT NULL, residual BIGINT NOT NULL,
+ life_months SMALLINT UNSIGNED NOT NULL, disposed_date CHAR(10) NULL, note VARCHAR(500) NOT NULL,
+ created_at BIGINT NOT NULL, updated_at BIGINT NOT NULL,
+ KEY idx_fixed_assets_date(acquired_date,disposed_date),
+ CONSTRAINT chk_fixed_asset_cost CHECK(cost BETWEEN 1 AND 1000000000000 AND residual BETWEEN 0 AND cost AND quantity BETWEEN 1 AND 100000 AND life_months<=600),
+ CONSTRAINT chk_fixed_asset_date CHECK(disposed_date IS NULL OR disposed_date>=acquired_date)
+ ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE IF NOT EXISTS balance_sheet_snapshots (
+ snapshot_date CHAR(10) PRIMARY KEY, balances_json JSON NOT NULL, created_at BIGINT NOT NULL, updated_at BIGINT NOT NULL
+ ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- Additional cash movements and linked asset purchases
+CREATE TABLE IF NOT EXISTS cashbook_entries (
+ id CHAR(36) PRIMARY KEY, entry_date CHAR(10) NOT NULL, kind VARCHAR(32) NOT NULL,
+ amount BIGINT NOT NULL, description VARCHAR(300) NOT NULL, asset_id CHAR(36) NULL UNIQUE,
+ created_at BIGINT NOT NULL, updated_at BIGINT NOT NULL,
+ KEY idx_cashbook_date(entry_date),
+ CONSTRAINT fk_cashbook_asset FOREIGN KEY(asset_id) REFERENCES fixed_assets(id) ON DELETE RESTRICT,
+ CONSTRAINT chk_cashbook_amount CHECK(amount BETWEEN 1 AND 1000000000000)
+ ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;

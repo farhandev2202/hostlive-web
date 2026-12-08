@@ -1,9 +1,11 @@
 import { isValidDate, jakartaDate } from './time';
 
 export type Supplier = { id: string; name: string; address: string; sampleCount: number; sampleValue: string; unpricedCount: number };
-export type Sample = { id: string; supplierId: string; supplierName: string; product: string; quantity: number; unitPrice: number | null; receivedDate: string; note: string };
+export type SampleOwnership = "owned" | "rented" | "unknown";
+export const sampleOwnershipLabels:Record<SampleOwnership,string>={owned:"Milik sendiri",rented:"Sewaan",unknown:"Belum diklasifikasikan"};
+export type Sample = { id: string; supplierId: string; supplierName: string; product: string; quantity: number; unitPrice: number | null; receivedDate: string; note: string; ownership:SampleOwnership; dueDate:string|null; returnedDate:string|null; rentalFee:number|null; terms:string };
 export type SupplierInput = Pick<Supplier, 'name' | 'address'>;
-export type SampleInput = Pick<Sample, 'supplierId' | 'product' | 'quantity' | 'unitPrice' | 'receivedDate' | 'note'>;
+export type SampleInput = Pick<Sample, 'supplierId' | 'product' | 'quantity' | 'unitPrice' | 'receivedDate' | 'note' | 'ownership' | 'dueDate' | 'returnedDate' | 'rentalFee' | 'terms'>;
 type Parsed<T> = { ok: true; value: T } | { ok: false; error: string };
 
 export const isSupplierId = (value: unknown): value is string =>
@@ -37,7 +39,16 @@ export function parseSample(body: Record<string, unknown>, today = jakartaDate()
   if (typeof receivedDate !== 'string' || !isValidDate(receivedDate) || receivedDate > today)
     return { ok: false, error: 'Tanggal diterima tidak valid atau masih di masa depan.' };
   if (note === null) return { ok: false, error: 'Catatan maksimal 500 karakter.' };
-  return { ok: true, value: { supplierId, product, quantity, unitPrice, receivedDate, note } };
+  const {ownership}=body, dueDate=body.dueDate??null, returnedDate=body.returnedDate??null, rentalFee=body.rentalFee??null;
+  const terms=boundedText(body.terms??'',0,500);
+  if(ownership!=='owned'&&ownership!=='rented')return {ok:false,error:'Pilih jenis sample: milik sendiri atau sewaan.'};
+  if(terms===null)return {ok:false,error:'Ketentuan maksimal 500 karakter.'};
+  if(ownership==='owned'&&(dueDate!==null||returnedDate!==null||rentalFee!==null||terms))return {ok:false,error:'Ketentuan sewa hanya untuk sample sewaan.'};
+  if(dueDate!==null&&(typeof dueDate!=='string'||!isValidDate(dueDate)||dueDate<receivedDate))return {ok:false,error:'Batas pengembalian harus pada atau setelah tanggal diterima.'};
+  if(returnedDate!==null&&(typeof returnedDate!=='string'||!isValidDate(returnedDate)||returnedDate<receivedDate||returnedDate>today))return {ok:false,error:'Tanggal dikembalikan tidak valid.'};
+  if(rentalFee!==null&&(typeof rentalFee!=='number'||!Number.isSafeInteger(rentalFee)||rentalFee<0||rentalFee>1e12))return {ok:false,error:'Biaya sewa harus nominal rupiah bulat yang valid.'};
+  if(ownership==='rented'&&!terms)return {ok:false,error:'Isi ketentuan sewa supplier.'};
+  return { ok: true, value: { supplierId, product, quantity, unitPrice, receivedDate, note,ownership,dueDate,returnedDate,rentalFee,terms } };
 }
 
 /** Exact value in whole rupiah; unknown prices are not treated as zero. */

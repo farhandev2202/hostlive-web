@@ -44,3 +44,19 @@ Only LIVE imports queue daily reports; pending date events are committed with th
 ## Studio work options
 
 Apply migration v8 before starting the new release. It creates versioned studio_work_rules, retains studio_daily_modes and flexible_session, and no longer reads studio_adaptive_templates. Existing daily snapshots are retained, including future confirmed dates. Configure options per studio via Admin; the default applies automatically on dates without a snapshot. Configuration edits after sessions or a daily snapshot exist apply from the next WIB date. Host choices only affect the remaining time today, require current shared state and no open sessions, and cannot override campaign/24-hour dates. Host count is the expected work pattern, not attendance or automatic account permission. No original session, order or financial data is rewritten.
+
+## Asset register and balance sheet
+
+Apply the additive v9 migration before enabling the new finance pages. It creates fixed_assets and balance_sheet_snapshots without inserting sample assets or balances. Backups include these tables through the whole-database dump.
+
+Asset acquisition cost is the total for all units in the record. Optional straight-line depreciation starts the following calendar month; it is an internal book-value estimate, not a journal entry or an automatic operating expense. A disposed asset is excluded from its disposal date. Balance snapshots require actual manual balances for their exact WIB date; fixed asset book value is derived from the register and may change after corrections. The TikTok balance estimate is a reference only. No automatic equity balancing, bank reconciliation, or depreciation posting to profit/loss is performed.
+
+## Cashbook and sample ownership (v10)
+
+Migration v10 adds cashbook_entries and supplier sample ownership, due date, return date, total rental fee and terms. Existing sample rows default to unknown; no ownership is inferred. New and edited samples require owned or rented. Rental fees are informational until recorded as paid operating expenses. Samples are not automatically valued or added to fixed assets; register only eligible owned items separately. No rental asset value is included in company-owned assets.
+
+Cashbook reads received TikTok withdrawals net of fees, recorded operating expenses, linked cash-paid asset purchases, and additional non-operating cash movements. Cash and bank are consolidated. A confirmed Neraca snapshot is an end-of-day anchor; only subsequent dates' movements affect its estimated balance. No estimate is shown without an anchor. Do not duplicate imported/linked cash movements in manual entries. The optional asset payment flag assumes full payment on acquisition date; updating an asset changes that linked cash entry. Reconcile cash estimates against actual bank balances. Neraca remains a confirmed manual snapshot with register-derived fixed asset value; equity, debts and depreciation posting are not automatically journaled. Apply the additive v10 migration with verified backup before production restart.
+
+## Simplified internal financial position
+
+The Neraca page now uses a confirmed end-of-day anchor with combined cash/bank, outstanding debt, and optional other assets. The anchor is stored inside the existing snapshot JSON; earlier full balance fields are retained. Cash and debt roll forward only for transactions dated after the anchor. TikTok balance remains sourced from the existing affiliate opening balance and settled commission/received withdrawal data; fixed asset value comes from the register. Missing or negative balances prevent a misleading total. Other asset balances require manual correction. Net worth is assets minus debt, not an independently reconciled statutory balance sheet or automatic retained earnings journal.

@@ -12,10 +12,10 @@ export async function GET() {
   if (auth.error) return auth.error;
   try {
     const rows = await query<RowDataPacket>(`SELECT p.id,p.supplier_id AS supplierId,s.name AS supplierName,
-      p.product,p.quantity,p.unit_price AS unitPrice,p.received_date AS receivedDate,p.note
+      p.product,p.quantity,p.unit_price AS unitPrice,p.received_date AS receivedDate,p.note,p.ownership,p.due_date AS dueDate,p.returned_date AS returnedDate,p.rental_fee AS rentalFee,p.terms
       FROM supplier_samples p JOIN suppliers s ON s.id=p.supplier_id
       ORDER BY p.received_date DESC,p.created_at DESC,p.id`);
-    return ok({ samples: rows.map(r => ({ id:r.id,supplierId:r.supplierId,supplierName:r.supplierName,product:r.product,quantity:Number(r.quantity),unitPrice:r.unitPrice===null?null:Number(r.unitPrice),receivedDate:r.receivedDate,note:r.note })) });
+    return ok({ samples: rows.map(r => ({ id:r.id,supplierId:r.supplierId,supplierName:r.supplierName,product:r.product,quantity:Number(r.quantity),unitPrice:r.unitPrice===null?null:Number(r.unitPrice),receivedDate:r.receivedDate,note:r.note,ownership:r.ownership,dueDate:r.dueDate,returnedDate:r.returnedDate,rentalFee:r.rentalFee===null?null:Number(r.rentalFee),terms:r.terms })) });
   } catch (error) {
     console.error('Sample list failed', error);
     return fail('Gagal memuat sample.',500);
@@ -30,12 +30,12 @@ async function save(req: Request, editing: boolean) {
   if (!isSupplierId(id)) return fail('ID sample tidak valid.');
   const parsed = parseSample(body);
   if (!parsed.ok) return fail(parsed.error);
-  const { supplierId, product, quantity, unitPrice, receivedDate, note } = parsed.value;
+  const { supplierId, product, quantity, unitPrice, receivedDate, note,ownership,dueDate,returnedDate,rentalFee,terms } = parsed.value;
   const now = Date.now();
   try {
     const result = editing
-      ? await execute('UPDATE supplier_samples SET supplier_id=?,product=?,quantity=?,unit_price=?,received_date=?,note=?,updated_at=? WHERE id=?', [supplierId,product,quantity,unitPrice,receivedDate,note,now,id])
-      : await execute('INSERT INTO supplier_samples (supplier_id,product,quantity,unit_price,received_date,note,updated_at,id,created_at) VALUES (?,?,?,?,?,?,?,?,?)', [supplierId,product,quantity,unitPrice,receivedDate,note,now,id,now]);
+      ? await execute('UPDATE supplier_samples SET supplier_id=?,product=?,quantity=?,unit_price=?,received_date=?,note=?,ownership=?,due_date=?,returned_date=?,rental_fee=?,terms=?,updated_at=? WHERE id=?', [supplierId,product,quantity,unitPrice,receivedDate,note,ownership,dueDate,returnedDate,rentalFee,terms,now,id])
+      : await execute('INSERT INTO supplier_samples (supplier_id,product,quantity,unit_price,received_date,note,ownership,due_date,returned_date,rental_fee,terms,updated_at,id,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)', [supplierId,product,quantity,unitPrice,receivedDate,note,ownership,dueDate,returnedDate,rentalFee,terms,now,id,now]);
     if (editing && !result.affectedRows) return fail('Sample tidak ditemukan.',404);
     await writeAudit({ actor: auth.user, action: editing ? 'sample.update' : 'sample.create', entityType: 'sample', entityId: id, summary: (editing ? 'Ubah' : 'Tambah') + ' sample ' + product, after: parsed.value });
     return ok({ id });
