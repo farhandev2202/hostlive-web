@@ -33,7 +33,9 @@ export async function prepareSessionCorrection(conn:PoolConnection,id:string,bod
  if(!hosts.length||hosts[0].role!=='host'||next.hostId!==before.hostId&&(!hosts[0].active||hosts[0].archived))throw new CorrectionError('Pilih host aktif yang valid.',400);
  if(!studios.length||next.studioId!==before.studioId&&(!studios[0].active||studios[0].archived))throw new CorrectionError('Pilih studio aktif yang valid.',400);
  if((next.hostId!==before.hostId||next.studioId!==before.studioId)&&!primaryAllowed(mapStudio(studios[0]),next.hostId))throw new CorrectionError('Host tidak diizinkan di studio tujuan.',403);
- const workKey=quick?undefined:body.workChoice;
+ const modern=!quick&&body.duration!==undefined;
+ if(modern)next.flexible=body.duration===1440;
+ const workKey=quick||modern?undefined:body.workChoice;
  let workChoice:import('./session-work-plan').SessionWorkChoice|undefined;
  if(workKey!==undefined&&workKey!==''){
   if(typeof workKey!=='string'||workKey.length>1000)throw new CorrectionError('Opsi jam kerja tidak valid.',400);
@@ -45,12 +47,12 @@ export async function prepareSessionCorrection(conn:PoolConnection,id:string,bod
   if(!workChoice||!validChoiceSlot(workChoice,next.slotStart,next.slotEnd))throw new CorrectionError('Jam sesi tidak sesuai opsi jam kerja. Muat ulang pilihan.');
   next.flexible=workChoice.duration===null;
  }
- if(!workChoice&&(next.studioId!==before.studioId||next.slotStart!==before.slotStart||next.slotEnd!==before.slotEnd))throw new CorrectionError('Pilih opsi jam kerja untuk perubahan studio atau slot.',400);
+ if(!modern&&!workChoice&&(next.studioId!==before.studioId||next.slotStart!==before.slotStart||next.slotEnd!==before.slotEnd))throw new CorrectionError('Pilih opsi jam kerja untuk perubahan studio atau slot.',400);
  if(before.hostId===next.hostId&&before.studioId===next.studioId&&before.slotStart===next.slotStart&&before.slotEnd===next.slotEnd&&before.startedAt===next.startedAt&&before.endedAt===next.endedAt&&!!before.flexible===!!next.flexible)throw new CorrectionError('Tidak ada perubahan sesi.',400);
  if(next.hostId!==before.hostId){next.hostName=String(hosts[0].name);next.hostInitials=String(hosts[0].initials)}
  if(next.studioId!==before.studioId)next.studioName=String(studios[0].name);
  const [nearby]=await conn.query<RowDataPacket[]>("SELECT * FROM sessions WHERE id<>? AND (host_id=? OR (studio_id=? AND cover_of IS NULL)) AND (date=? OR (started_at<? AND (ended_at>? OR ended_at IS NULL))) FOR UPDATE",[id,next.hostId,next.studioId,next.date,next.endedAt,next.startedAt]);
- const conflict=findCorrectionConflict(next,nearby.map(mapSession),before);
+ const conflict=findCorrectionConflict(next,nearby.map(mapSession),before,modern);
  if(conflict){
   const other=conflict.session;
   const resource=conflict.resource==='host'?'Host '+next.hostName:'Studio '+next.studioName;
@@ -87,6 +89,9 @@ export async function applySessionCorrection(conn:PoolConnection,plan:Awaited<Re
  }catch(e){if(isDuplicateKey(e))throw new CorrectionError('Slot sesi sudah digunakan.');throw e}
  // Only changed links are written. No imported order amounts, studio or timestamps are rewritten.
  for(const o of changes)await conn.execute('UPDATE tiktok_orders SET session_id=?, actual_session_id=NULL, actual_host_id=NULL WHERE order_id=?',[o.sessionId,o.id]);
+ if(next.hostId!==before.hostId){
+  await conn.execute('UPDATE tiktok_orders SET actual_host_id=? WHERE session_id=? AND actual_session_id=?',[next.hostId,before.id,before.id]);
+ }
  const touched=planned.filter((o,i)=>o.sessionId===before.id||source[i].sessionId===before.id);
  for(const o of touched)await conn.execute('UPDATE order_adjustments SET session_id=?,host_id=? WHERE order_id=?',[o.sessionId,o.sessionId===before.id?next.hostId:null,o.id]);
  await conn.execute('INSERT INTO audit_log (at,actor_id,actor_name,action,entity_type,entity_id,summary,before_json,after_json) VALUES (?,?,?,?,?,?,?,?,?)',[Date.now(),actor.id,actor.name,'session.correct','session',before.id,'Koreksi sesi '+before.hostName,JSON.stringify({...before,orderLinks:source.filter(o=>o.sessionId===before.id).map(o=>o.id)}),JSON.stringify({...next,...totals,reason:input.reason,workChoice,impact:preview,changedOrders:changes.map(o=>({id:o.id,sessionId:o.sessionId}))})]);

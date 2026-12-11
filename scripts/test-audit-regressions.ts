@@ -129,6 +129,23 @@ async function main() {
     assert.equal(linked.position.totalAssets,'3000');
 
 
+    const manual = await json('/api/sessions/manual','POST',{
+      hostId:'host-test',studioId:'studio-test',date:'2026-10-15',startTime:'23:45',endTime:'00:15',duration:60,viewers:0,
+    });
+    assert.equal(manual.status,200,await manual.clone().text());
+    const manualSession=(await manual.json()).session;
+    assert.equal(manualSession.endedAt,Date.parse('2026-10-16T00:15:00+07:00'));
+    assert.equal(manualSession.slotEnd-manualSession.slotStart,60);
+    const correctionPath='/api/admin/session-correction/'+manualSession.id;
+    const correction={hostId:'host-test',studioId:'studio-test',duration:1440,startedAt:manualSession.startedAt,endedAt:manualSession.endedAt,reason:'Perbarui durasi sesi'};
+    const correctionPreview=await json(correctionPath,'POST',{...correction,action:'preview'});
+    assert.equal(correctionPreview.status,200,await correctionPreview.clone().text());
+    const correctionApply=await json(correctionPath,'POST',{...correction,action:'apply',key:(await correctionPreview.json()).key});
+    assert.equal(correctionApply.status,200,await correctionApply.clone().text());
+    const revised=(await correctionApply.json()).session;
+    assert.equal(revised.slotEnd-revised.slotStart,1440);
+    assert.equal(revised.endedAt,manualSession.endedAt);
+
     const filename = 'orders.xlsx';
     const workbook = new ExcelJS.Workbook();
     const sheet = workbook.addWorksheet('Export');

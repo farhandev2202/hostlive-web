@@ -12,8 +12,6 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useSessions } from '@/features/sessions/hooks/useSessions';
 import { SessionTable } from '@/features/sessions/components/SessionTable';
 import { SlotBoard,type SlotBoardStudio } from '@/features/sessions/components/SlotBoard';
-import {SessionWorkChoice} from '@/components/SessionWorkChoice';
-import {choiceForRange,suggestedChoiceRange,validChoiceSlot} from '@/lib/session-work-plan';
 import {slotMinute} from '@/lib/session-correction-form';
 import {SessionCorrectionDialog} from '@/components/SessionCorrectionDialog';
 import type { Session } from '@/features/sessions/types';
@@ -57,9 +55,7 @@ export default function SessionsPage() {
     viewers: '',
     note: '',
   });
-  const [manualChoice,setManualChoice]=useState('');
-  const manualChoices=studios.find(s=>s.id===manual.studioId)?.workChoicesByDate?.[manual.date]??[];
-  const manualSelected=manualChoices.find(c=>c.key===manualChoice)??(!manualChoice&&manual.startTime&&manual.endTime?choiceForRange(manualChoices,slotMinute(manual.startTime),slotMinute(manual.endTime)):undefined);
+  const [manualChoice,setManualChoice]=useState("60");
   const [filterStatus, setFilterStatus] = useState<string>('');
   const [search, setSearch] = useState('');
   const [filterStudio, setFilterStudio] = useState(params.get('studioId') || '');
@@ -139,11 +135,7 @@ export default function SessionsPage() {
       return;
     }
     const start=slotMinute(manual.startTime),end=slotMinute(manual.endTime);
-    if(start===null||end===null||!manualSelected||!validChoiceSlot(manualSelected,start,end)){setError("Pilih opsi jam kerja dan jam sesi yang sesuai.");return}
-    if (manual.endTime <= manual.startTime) {
-      setError('Jam selesai harus lebih besar dari jam mulai.');
-      return;
-    }
+    if(start===null||end===null||start>=1440||(end===start&&manualChoice!=="1440")){setError('Isi jam mulai dan selesai yang berbeda.');return}
     const viewers = parseCount(manual.viewers);
     if (viewers === null) { setError('Isi viewers dengan bilangan bulat non-negatif.'); return; }
     if (saving) return;
@@ -154,7 +146,7 @@ export default function SessionsPage() {
       date: manual.date,
       startTime: manual.startTime,
       endTime: manual.endTime,
-      workChoice:manualSelected.key,
+      duration:manualChoice==='1440'?1440:60,
       viewers,
       note: manual.note || undefined,
     });
@@ -163,7 +155,7 @@ export default function SessionsPage() {
       setSuccess('Sesi manual berhasil disimpan.');
       setShowManual(false);
       setBoardDate(manual.date);
-      setManualChoice("");
+      setManualChoice("60");
       setManual({
         hostId: '',
         studioId: '',
@@ -274,7 +266,7 @@ export default function SessionsPage() {
             <option value="selesai">Selesai</option>
             <option value="unverified">Belum diverifikasi</option>
           </select>
-          <Button type="button" onClick={() => {setManualChoice("");setManual({hostId:"",studioId:"",date:jakartaDate().startsWith(filterMonth)?jakartaDate():filterMonth+"-01",startTime:"",endTime:"",viewers:"",note:""});setError(null);setShowManual(true);}}>
+          <Button type="button" onClick={() => {setManualChoice("60");setManual({hostId:"",studioId:"",date:jakartaDate().startsWith(filterMonth)?jakartaDate():filterMonth+"-01",startTime:"",endTime:"",viewers:"",note:""});setError(null);setShowManual(true);}}>
             <Plus className="mr-1.5 h-4 w-4" />
             Input Sesi Manual
           </Button>
@@ -325,7 +317,7 @@ export default function SessionsPage() {
         onToChange={setBoardTo}
         onDateChange={setBoardDate}
         onEditSession={setCorrectionTarget}
-        onAddSession={(studioId,date,start,end,flexible)=>{const options=studios.find(s=>s.id===studioId)?.workChoicesByDate?.[date]??[];setManualChoice(choiceForRange(options,start,end,flexible)?.key??"");setManual({hostId:"",studioId,date,startTime:hhmm(start),endTime:hhmm(end),viewers:"",note:""});setError(null);setShowManual(true)}}
+        onAddSession={(studioId,date,start,end,flexible)=>{setManualChoice(flexible?"1440":"60");setManual({hostId:"",studioId,date,startTime:hhmm(start),endTime:hhmm(end>1440?end%1440:end),viewers:"",note:""});setError(null);setShowManual(true)}}
       />
 
       <Card id="session-list" className="scroll-mt-32">
@@ -468,7 +460,7 @@ export default function SessionsPage() {
                   <select
                     id="m-studio"
                     value={manual.studioId}
-                    onChange={(e) => {setManualChoice("");setManual({...manual,studioId:e.target.value,startTime:"",endTime:""})}}
+                    onChange={(e) => {setManualChoice("60");setManual({...manual,studioId:e.target.value,startTime:"",endTime:""})}}
                     className="flex h-10 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
                   >
                     <option value="">Pilih studio…</option>
@@ -485,10 +477,15 @@ export default function SessionsPage() {
                     value={manual.date}
                     min={`${filterMonth}-01`}
                     max={monthEnd(filterMonth)}
-                    onChange={(e) => {setManualChoice("");setManual({...manual,date:e.target.value,startTime:"",endTime:""})}}
+                    onChange={(e) => {setManualChoice("60");setManual({...manual,date:e.target.value,startTime:"",endTime:""})}}
                   />
                 </div>
-                <div className="sm:col-span-2"><SessionWorkChoice id="manual-work-choice" choices={manualChoices} value={manualSelected?.key??""} disabled={saving||!manual.studioId} onChange={key=>{setManualChoice(key);const c=manualChoices.find(x=>x.key===key);if(c){const range=suggestedChoiceRange(c,slotMinute(manual.startTime),slotMinute(manual.endTime));setManual(m=>({...m,startTime:hhmm(range.start),endTime:hhmm(range.end)}))}}}/></div>
+                <label className="sm:col-span-2 text-sm font-medium">Durasi rencana
+                  <select className="mt-1 block w-full rounded-md border border-input bg-background p-2" value={manualChoice||"60"} onChange={e=>setManualChoice(e.target.value)} disabled={saving}>
+                    <option value="60">1 jam</option><option value="1440">Fleksibel hingga 24 jam</option>
+                  </select>
+                </label>
+                <p className="sm:col-span-2 text-xs text-muted-foreground">Isi jam live aktual dalam WIB. Jam selesai yang lebih kecil berarti selesai keesokan harinya. Untuk sesi fleksibel, jam yang sama berarti 24 jam.</p>
                 <div className="grid grid-cols-2 gap-3 sm:col-span-2">
                   <div className="space-y-1.5">
                     <label htmlFor="m-start" className="text-sm font-medium text-foreground">Jam Mulai</label>

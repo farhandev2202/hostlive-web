@@ -30,3 +30,9 @@ assert.deepEqual(moved.map(x=>[x.id,x.sessionId]),[['keep',null],['old',null],['
 assert.equal(planCorrectionOrders(before,{...next,studioId:'studio-b'},orders).filter(x=>x.sessionId==='session-a').length,0);
 assert.notEqual(correctionKey([input,orders]),correctionKey([input,orders.slice(1)]));
 console.log('PASS: session correction input, exact timestamp preservation, overlap, historical order preservation, scoped remapping, and stale preview.');
+
+const crossMidnight=parseSessionCorrection({...input,duration:60,startedAt:day+1420*60000,endedAt:day+1450*60000},date,day+1500*60000);
+assert.equal(crossMidnight?.slotStart,1420);
+assert.equal(crossMidnight?.slotEnd,1480);
+assert.equal(parseSessionCorrection({...input,duration:1440},date,day+720*60000)?.slotEnd,1920);
+assert.equal(parseSessionCorrection({...input,duration:90},date,day+720*60000),null);

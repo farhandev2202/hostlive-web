@@ -6,10 +6,9 @@ import {attachDailyOperations} from '@/lib/studio-adaptive-db';
 import {sessionWorkChoices,validChoiceSlot,choiceForRange} from '@/lib/session-work-plan';
 import {mapStudio} from '@/lib/mappers';
 import {primaryAllowed} from '@/lib/studio-config';
-import {slotMinute} from '@/lib/session-correction-form';
+import {liveDurationSlot,slotMinute} from '@/lib/session-correction-form';
 import { loadSessionById } from '@/lib/queries';
 import { isValidDate } from '@/lib/time';
-import {occupiedSlotEnd} from '@/lib/studio-adaptive';
 import { isValidId, parseCount, parseNote, hasManualSalesMetrics } from '@/lib/validate';
 import {withLiveMutation} from '@/lib/live-mutation';
 import { writeAudit } from '@/lib/audit';
@@ -33,17 +32,23 @@ export async function POST(req: Request) {
   const hostId = String(body.hostId ?? '');
   const studioId = String(body.studioId ?? '');
   const date = String(body.date ?? '');
-  const slotStart = toMinutes(body.startTime);
-  const slotEnd = toMinutes(body.endTime);
+  const start = toMinutes(body.startTime);
+  const end = toMinutes(body.endTime);
+  const modern=body.duration!==undefined;
 
   if (!isValidId(hostId)) return fail('Host tidak valid.', 400);
   if (!isValidId(studioId)) return fail('Studio tidak valid.', 400);
   if (!isValidDate(date)) return fail('Tanggal tidak valid (YYYY-MM-DD).', 400);
-  if (slotStart === null || slotEnd === null) return fail('Jam mulai/selesai tidak valid (HH:MM).', 400);
-  if (slotEnd <= slotStart) return fail('Jam selesai harus lebih besar dari jam mulai.', 400);
+  if (start === null || end === null || start >= 1440 || (!modern && end <= start) || (end === start && body.duration !== 1440)) return fail('Jam mulai dan selesai tidak valid.', 400);
+  const day=Date.parse(date+'T00:00:00+07:00');
+  const startedAt=day+start*60000,endedAt=day+(end<=start?end+1440:end)*60000;
+  const planned=modern?liveDurationSlot(date,startedAt,body.duration):{slotStart:start,slotEnd:end};
+  if(!planned||!Number.isFinite(endedAt)||endedAt>Date.now())return fail('Pilih durasi yang valid dan isi sesi yang sudah selesai.',400);
+  const {slotStart,slotEnd}=planned;
 
   return withLiveMutation(async()=>{
-  const locked=await query<RowDataPacket>("SELECT month FROM month_report_status WHERE month=? AND status='final'",[date.slice(0,7)]);if(locked.length)return fail('Laporan bulan telah final.',409);
+  const endMonth=new Date(endedAt-1+7*3600000).toISOString().slice(0,7);
+  const locked=await query<RowDataPacket>("SELECT month FROM month_report_status WHERE month IN (?,?) AND status='final'",[date.slice(0,7),endMonth]);if(locked.length)return fail('Laporan bulan telah final.',409);
   const hostRows = await query<RowDataPacket>(
     'SELECT id, name, initials, role, active, archived FROM hosts WHERE id = ? LIMIT 1',
     [hostId],
@@ -59,11 +64,12 @@ export async function POST(req: Request) {
   const studio = studioRows[0];
   if (!studio) return fail('Studio tidak ditemukan.', 404);
   if(!studio.active||studio.archived)return fail('Studio tidak aktif.',409);
-  const [rules]=await attachDailyOperations([mapStudio(studio)],date);
+  const baseStudio=mapStudio(studio);
+  const rules=modern?baseStudio:(await attachDailyOperations([baseStudio],date))[0];
   if(!primaryAllowed(rules,hostId))return fail('Host tidak diizinkan di studio ini.',403);
-  const choices=sessionWorkChoices(rules,date);
-  const choice=typeof body.workChoice==='string'?choices.find(c=>c.key===body.workChoice):choiceForRange(choices,slotStart,slotEnd);
-  if(!choice||!validChoiceSlot(choice,slotStart,slotEnd))return fail('Jam sesi tidak sesuai opsi jam kerja. Muat ulang pilihan.',409);
+  const choices=modern?[]:sessionWorkChoices(rules,date);
+  const choice=modern?undefined:typeof body.workChoice==='string'?choices.find(c=>c.key===body.workChoice):choiceForRange(choices,slotStart,slotEnd);
+  if(!modern&&(!choice||!validChoiceSlot(choice,slotStart,slotEnd)))return fail('Jam sesi tidak sesuai opsi jam kerja. Muat ulang pilihan.',409);
 
   const openRows = await query<RowDataPacket>(
     "SELECT id FROM sessions WHERE host_id = ? AND status IN ('berjalan','menunggu_hasil') LIMIT 1",
@@ -75,10 +81,9 @@ export async function POST(req: Request) {
 
   const overlapStudio = await query<RowDataPacket>(
     `SELECT id,host_name,date,slot_start,slot_end,ended_at,status,flexible_session FROM sessions
-     WHERE studio_id=? AND date=? AND cover_of IS NULL AND slot_start<?`,[studioId,date,slotEnd],
+     WHERE studio_id=? AND cover_of IS NULL AND started_at<? AND (ended_at IS NULL OR ended_at>?)`,[studioId,endedAt,startedAt],
   );
-  const overlaps=(r:RowDataPacket)=>occupiedSlotEnd({date:String(r.date),slotStart:Number(r.slot_start),slotEnd:Number(r.slot_end),endedAt:r.ended_at===null?null:Number(r.ended_at),status:String(r.status),flexible:!!r.flexible_session})>slotStart;
-  const conflict=overlapStudio.find(overlaps);
+  const conflict=overlapStudio[0];
   if (conflict) {
     return fail(
       `Slot studio bertabrakan dengan sesi ${conflict.host_name} pada jam tersebut.`,
@@ -88,9 +93,9 @@ export async function POST(req: Request) {
 
   const overlapHost = await query<RowDataPacket>(
     `SELECT id,date,slot_start,slot_end,ended_at,status,flexible_session FROM sessions
-     WHERE host_id=? AND date=? AND slot_start<?`,[hostId,date,slotEnd],
+     WHERE host_id=? AND started_at<? AND (ended_at IS NULL OR ended_at>?)`,[hostId,endedAt,startedAt],
   );
-  if (overlapHost.some(overlaps)) {
+  if (overlapHost.length) {
     return fail('Host ini sudah punya sesi pada jam tersebut.', 409);
   }
 
@@ -100,13 +105,6 @@ export async function POST(req: Request) {
   const note = parseNote(body.note);
   // New sessions remain unverified so Excel can supply sales results.
   const verified = 0;
-  const day=Date.parse(date+'T00:00:00+07:00');
-  const startedAt=day+slotStart*60000,endedAt=day+slotEnd*60000;
-  if(endedAt>Date.now())return fail('Sesi manual hanya untuk sesi yang sudah selesai.',400);
-  if (!Number.isFinite(startedAt) || !Number.isFinite(endedAt)) {
-    return fail('Tanggal/jam tidak valid.', 400);
-  }
-
   const now = Date.now();
   const id = `sess_manual_${now}_${randomBytes(3).toString('hex')}`;
 
@@ -129,7 +127,7 @@ export async function POST(req: Request) {
           date,
           slotStart,
           slotEnd,
-          choice.duration===null?1:0,
+          (modern?body.duration===1440:choice?.duration===null)?1:0,
           startedAt,
           endedAt,
           viewers,
@@ -144,7 +142,7 @@ export async function POST(req: Request) {
         entityType: 'session',
         entityId: id,
         summary: `Input sesi manual: ${host.name} · ${date} ${body.startTime}-${body.endTime} (${studio.name})`,
-        after: { hostId, studioId, date, slotStart, slotEnd, workChoice:choice, viewers, verified, note },
+        after: { hostId, studioId, date, slotStart, slotEnd, duration:body.duration, workChoice:choice, viewers, verified, note },
       }, connection);
     });
   } catch (error) {

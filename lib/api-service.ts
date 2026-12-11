@@ -150,6 +150,7 @@ export async function createManualSession(data: {
   startTime: string;
   endTime: string;
   workChoice?:string;
+  duration?:60|1440;
   viewers: number;
   note?: string;
 }) {
