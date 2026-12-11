@@ -13,7 +13,7 @@ async function main(){
  hosts:'id VARCHAR(64) PRIMARY KEY,name VARCHAR(60),initials VARCHAR(4),role VARCHAR(10),active INT,archived INT',
  studios:'id VARCHAR(64) PRIMARY KEY,name VARCHAR(40),active INT,archived INT,allowed_hosts_json JSON,config_json JSON,open_hour INT,close_hour INT,dates_24h_json JSON,sort_order INT',
  sessions:'id VARCHAR(64) PRIMARY KEY,host_id VARCHAR(64),owner_uid VARCHAR(64),host_name VARCHAR(60),host_initials VARCHAR(4),studio_id VARCHAR(64),studio_name VARCHAR(40),date CHAR(10),slot_start INT,slot_end INT,flexible_session INT,started_at BIGINT,ended_at BIGINT NULL,viewers BIGINT,gmv BIGINT,commission BIGINT,closings BIGINT,status VARCHAR(30),verified INT,cover_of VARCHAR(64) NULL,covers_host_name VARCHAR(60) NULL,note VARCHAR(500) NULL',
- tiktok_orders:'order_id VARCHAR(64) PRIMARY KEY,studio_id VARCHAR(64),session_id VARCHAR(64) NULL,order_at BIGINT,order_date CHAR(10),gmv BIGINT,commission BIGINT,payment_status VARCHAR(64)',
+ tiktok_orders:'order_id VARCHAR(64) PRIMARY KEY,studio_id VARCHAR(64),session_id VARCHAR(64) NULL,actual_session_id VARCHAR(64) NULL,actual_host_id VARCHAR(64) NULL,order_at BIGINT,order_date CHAR(10),gmv BIGINT,commission BIGINT,payment_status VARCHAR(64)',
  order_adjustments:'order_id VARCHAR(64) PRIMARY KEY,session_id VARCHAR(64) NULL,host_id VARCHAR(64) NULL,detected_month CHAR(7)',
  month_report_status:'month CHAR(7) PRIMARY KEY,status VARCHAR(20)',
  audit_log:'id BIGINT AUTO_INCREMENT PRIMARY KEY,at BIGINT,actor_id VARCHAR(64),actor_name VARCHAR(60),action VARCHAR(100),entity_type VARCHAR(30),entity_id VARCHAR(64),summary VARCHAR(255),before_json JSON,after_json JSON'
@@ -28,7 +28,7 @@ async function main(){
   await conn.execute("INSERT INTO hosts VALUES ('host-a','A','A','host',1,0),('host-b','B','B','host',1,0)");
   await conn.execute("INSERT INTO studios VALUES ('studio-a','Studio A',1,0,NULL,NULL,6,22,NULL,1)");
   await conn.execute("INSERT INTO sessions VALUES ('session-a','host-a','host-a','A','A','studio-a','Studio A',?,480,540,0,?,?,10,120,12,2,'selesai',1,NULL,NULL,NULL)",[date,at(480),at(540)]);
-  for(const [id,session,min,gmv,status] of [['keep','session-a',520,100,'paid'],['old','session-a',490,20,'paid'],['new',null,530,50,'paid'],['tms',null,535,0,'Tidak memenuhi syarat'],['other','other-session',525,999,'paid'],['boundary',null,540,70,'paid']] as const)await conn.execute('INSERT INTO tiktok_orders VALUES (?,?,?,?,?,?,?,?)',[id,'studio-a',session,at(min),date,gmv,Math.floor(gmv/10),status]);
+  for(const [id,session,min,gmv,status] of [['keep','session-a',520,100,'paid'],['old','session-a',490,20,'paid'],['new',null,530,50,'paid'],['tms',null,535,0,'Tidak memenuhi syarat'],['other','other-session',525,999,'paid'],['boundary',null,540,70,'paid']] as const)await conn.execute('INSERT INTO tiktok_orders (order_id,studio_id,session_id,order_at,order_date,gmv,commission,payment_status) VALUES (?,?,?,?,?,?,?,?)',[id,'studio-a',session,at(min),date,gmv,Math.floor(gmv/10),status]);
   await conn.execute("INSERT INTO order_adjustments VALUES ('old','session-a','host-a','2001-02'),('keep','session-a','host-a','2001-02')");
   const input={hostId:'host-b',studioId:'studio-a',slotStart:480,slotEnd:540,startedAt:at(480),endedAt:at(540),reason:'Salah host'};
   const actor={id:'admin-a',name:'Admin'} as Host;

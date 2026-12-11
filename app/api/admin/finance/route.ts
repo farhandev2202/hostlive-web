@@ -3,7 +3,6 @@ import type { RowDataPacket,PoolConnection } from 'mysql2/promise';
 import { getPool } from '@/lib/db';
 import { requireAdmin,ok,fail,readJson } from '@/lib/http';
 import { jakartaDate,jakartaMonth,isValidDate,isValidMonth } from '@/lib/time';
-import { ensureFinanceTables } from '@/lib/finance-import';
 import {loadTikTokBalance,loadMonthlyTikTokBalance,loadTikTokHistoryStart} from '@/lib/tiktok-balance-db';
 
 export const runtime='nodejs';
@@ -28,7 +27,7 @@ export async function GET(req:Request){
  if(!isValidMonth(month)||(historyMonth&&(!history||!isValidMonth(historyMonth)||historyMonth>=month))||(history&&basis!=='order')||!['order','settled'].includes(basis)||!['','live','video','showcase','other'].includes(source)||!['','paid','pending','awaiting','processing','tms','review'].includes(status)||!['orders','withdrawals'].includes(mode)||!Number.isInteger(page)||page<1||page>1000000||![10,25,50,100].includes(size))return fail('Filter tidak valid.',400);
  let conn:PoolConnection|undefined;
  try{
- await ensureFinanceTables();conn=await getPool().getConnection();
+ conn=await getPool().getConnection();
  await conn.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');await conn.query('START TRANSACTION READ ONLY');
  const dateColumn=basis==='settled'?'settled_date':'order_date';
  const today=jakartaDate(),monthStart=month+'-01';
@@ -79,7 +78,7 @@ export async function GET(req:Request){
  LEFT JOIN tiktok_orders t ON f.source='live' AND t.order_id=f.order_id AND t.order_at=f.order_at
  LEFT JOIN studios st ON st.id=t.studio_id LEFT JOIN sessions s ON s.id=t.session_id AND s.studio_id=t.studio_id AND s.cover_of IS NULL
  ORDER BY ${basis==='settled'?'f.settled_date DESC,f.settled_at DESC,f.order_at DESC,f.line_key':'f.order_date DESC,f.order_at DESC,f.line_key'}`,[Date.now(),Date.now(),...args,size,(p-1)*size]);
- entries=rows.map(r=>({key:String(r.line_key),orderId:String(r.order_id),sku:String(r.sku_id),source:String(r.source),contentId:String(r.content_id),affiliate:String(r.affiliate),product:String(r.product_name),store:String(r.store_name),paymentStatus:String(r.payment_status),status:String(r.finance_status),orderDate:String(r.order_date),orderAt:n(r.order_at),settledDate:r.settled_date?String(r.settled_date):null,settledAt:r.settled_at==null?null:n(r.settled_at),estimate:n(r.estimate),actual:r.actual===null?null:n(r.actual),studio:r.studio_name||null,owner:r.owner_name||null,host:n(r.backups)>1?null:r.backup_name||(r.owner_name&&n(r.order_at)>=n(r.started_at)&&n(r.order_at)<(r.ended_at===null?(r.session_status==='berjalan'?Date.now():n(r.started_at)):n(r.ended_at))?r.owner_name:null),slotStart:r.slot_start==null?null:n(r.slot_start),slotEnd:r.slot_end==null?null:n(r.slot_end)}));
+ entries=rows.map(r=>({key:String(r.line_key),orderId:String(r.order_id),sku:String(r.sku_id),source:String(r.source),contentId:String(r.content_id),affiliate:String(r.affiliate),product:String(r.product_name),store:String(r.store_name),paymentStatus:String(r.payment_status),status:String(r.finance_status),orderDate:String(r.order_date),orderAt:n(r.order_at),settledDate:r.settled_date?String(r.settled_date):null,settledAt:r.settled_at==null?null:n(r.settled_at),estimate:n(r.estimate),actual:r.actual===null?null:n(r.actual),studio:r.studio_name||null,owner:r.owner_name||null,host:n(r.backups)>1?null:r.backup_name||(r.owner_name&&n(r.order_at)>=n(r.started_at)&&n(r.order_at)<(r.ended_at===null?(r.session_status==='berjalan'?Date.now():n(r.started_at)):n(r.ended_at))?r.owner_name:null),startedAt:r.started_at==null?null:n(r.started_at),endedAt:r.ended_at==null?null:n(r.ended_at),slotStart:r.slot_start==null?null:n(r.slot_start),slotEnd:r.slot_end==null?null:n(r.slot_end)}));
  }
  await conn.commit();
  return ok({periodCommission:{paid:n(periodCommission[0].paid),pending:n(periodCommission[0].pending)},totals:summary(tot[0]),groups:groups.map(r=>({source:String(r.source),...summary(r)})),trend:trend.map(r=>({date:String(r.date),source:String(r.source),...summary(r)})),videos:videos.map(r=>({contentId:String(r.content_id),affiliate:String(r.affiliate),...summary(r)})),age:age.map(r=>({bucket:String(r.bucket),orders:n(r.orders),amount:n(r.amount)})),balance,monthlyBalance,backlog,lastImport,withdrawTotals:{gross:n(withdrawTotals[0].gross),net:n(withdrawTotals[0].net),pending:n(withdrawTotals[0].pending)},entries,total,page:p,size});
@@ -95,7 +94,7 @@ export async function POST(req:Request){
  const b=await readJson(req),action=b.action;const today=jakartaDate();
  let conn:PoolConnection|undefined;
  try{
- await ensureFinanceTables();conn=await getPool().getConnection();await conn.beginTransaction();
+ conn=await getPool().getConnection();await conn.beginTransaction();
  if(action==='opening'||action==='opening.auto'){
  const [old]=await conn.query<RowDataPacket[]>('SELECT * FROM affiliate_opening_balance WHERE id=1 FOR UPDATE');
  if((old.length?Number(old[0].updated_at):null)!==b.expectedOpeningVersion)throw new Error('Pengaturan saldo sudah berubah. Muat ulang halaman.');

@@ -25,6 +25,8 @@ const securityHeaders = isProd
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  // ExcelJS runs on Node. Its ZIP reader has optional adapters loaded only on demand.
+  serverExternalPackages: ['exceljs'],
   // Asset lokal template (jQuery/Bootstrap/ApexCharts) dimuat via next/script.
   poweredByHeader: false,
   // Dapat diarahkan agar build produksi tidak menimpa .next milik dev server.

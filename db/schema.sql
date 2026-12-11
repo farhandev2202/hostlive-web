@@ -137,6 +137,8 @@ CREATE TABLE IF NOT EXISTS tiktok_orders (
   order_id VARCHAR(64) NOT NULL PRIMARY KEY,
   studio_id VARCHAR(64) NOT NULL,
   session_id VARCHAR(64) NULL,
+  actual_session_id VARCHAR(64) NULL,
+  actual_host_id VARCHAR(64) NULL,
   order_at BIGINT NOT NULL,
   order_date CHAR(10) NOT NULL,
   slot_start SMALLINT NOT NULL,
@@ -255,7 +257,8 @@ CREATE TABLE IF NOT EXISTS month_report_status (
   note VARCHAR(500) NULL,
   finalized_by VARCHAR(160) NULL,
   finalized_at BIGINT NULL,
-  updated_at BIGINT NOT NULL
+  updated_at BIGINT NOT NULL,
+  snapshot_json JSON NULL
 ) ENGINE=InnoDB;
 
 -- Operating expenses

@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { cookies } from 'next/headers';
-import type { RowDataPacket } from 'mysql2/promise';
+import type { PoolConnection, RowDataPacket } from 'mysql2/promise';
 import { query, execute } from './db';
 import { mapHost } from './mappers';
 import type { Host } from './types';
@@ -15,11 +15,12 @@ const TOUCH_INTERVAL_MS = 5 * 60 * 1000;
 /** Token disimpan sebagai hash SHA-256; bocornya isi tabel tidak langsung memberi sesi. */
 const hashToken = (token: string): string => createHash('sha256').update(token).digest('hex');
 
-export async function createSessionToken(hostId: string): Promise<{ token: string; expiresAt: number }> {
+export async function createSessionToken(hostId: string, connection?: PoolConnection): Promise<{ token: string; expiresAt: number }> {
   const token = randomBytes(32).toString('hex');
   const now = Date.now();
   const expiresAt = now + SESSION_TTL_MS;
-  await execute(
+  const insert = connection ? connection.execute.bind(connection) : execute;
+  await insert(
     'INSERT INTO auth_sessions (token, host_id, expires_at, created_at, last_seen_at) VALUES (?, ?, ?, ?, ?)',
     [hashToken(token), hostId, expiresAt, now, now],
   );

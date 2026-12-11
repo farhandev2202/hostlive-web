@@ -11,7 +11,7 @@ export function HostWorkOptions({mode,busy,blocked,hostId,onSelect}:{mode:HostWo
  const handover=!!active&&active.duration===null&&current.hosts.length>0&&!current.hosts.includes(hostId);
  const disabled=busy||blocked;
  return <div className="space-y-1.5">
-  <label htmlFor="host-work-option" className="block text-[13px] font-medium">Jam kerja hari ini</label>
+  <label htmlFor="host-work-option" className="block text-[13px] font-medium">Jadwal studio hari ini</label>
   <select id="host-work-option" aria-describedby="host-work-status" className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-70" value={mode.currentId??''} disabled={disabled} onChange={e=>{const option=selectWorkOption(mode.options,e.target.value,mode.currentId,disabled);if(option)onSelect(option)}}>
    {!active&&<option value={mode.currentId??''}>{mode.currentName} · {hhmm(current.open)}–{hhmm(current.close)}</option>}
    {mode.options.map(o=><option key={o.id} value={o.id}>{o.name} · {hhmm(o.open)}–{hhmm(o.close)}{o.id===mode.defaultId?' (Default)':''}</option>)}

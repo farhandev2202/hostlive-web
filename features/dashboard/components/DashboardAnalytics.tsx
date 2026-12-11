@@ -1,4 +1,5 @@
 "use client";
+import { fmtActualSessionTime } from '@/lib/time';
 import {buildStudioPlan} from '@/lib/studio-config';
 import {occupiedSlotEnd} from '@/lib/studio-adaptive';
 
@@ -114,7 +115,7 @@ export function DashboardAnalytics({ todaySessions, today, studios }: DashboardA
                       {b.coversHostName || '-'}
                     </div>
                     <div className="text-xs text-muted-foreground">
-                      {b.studioName} · {hhmm(b.slotStart)}–{hhmm(b.slotEnd)}
+                      {b.studioName} · {fmtActualSessionTime(b)}
                     </div>
                   </div>
                   <Badge variant={b.status === 'berjalan' ? 'success' : 'secondary'}>

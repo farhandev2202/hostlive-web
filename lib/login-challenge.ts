@@ -1,6 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { execute, query } from './db';
-import type { RowDataPacket } from 'mysql2/promise';
+import { execute } from './db';
 
 /**
  * Challenge 2FA setelah password benar.
@@ -22,32 +21,4 @@ export async function createChallenge(hostId: string): Promise<string> {
     [id, hostId, now + CHALLENGE_TTL_MS, now],
   );
   return id;
-}
-
-export async function getChallenge(id: string): Promise<{ hostId: string } | null> {
-  if (!id) return null;
-  const rows = await query<RowDataPacket>(
-    'SELECT host_id FROM login_challenges WHERE id = ? AND expires_at > ? LIMIT 1',
-    [id, Date.now()],
-  );
-  return rows.length ? { hostId: rows[0].host_id } : null;
-}
-
-/** Catat satu percobaan kode; false bila kuota habis (challenge langsung dibuang). */
-export async function registerAttempt(id: string): Promise<boolean> {
-  await execute(
-    'UPDATE login_challenges SET attempts = attempts + 1 WHERE id = ? AND expires_at > ?',
-    [id, Date.now()],
-  );
-  const rows = await query<RowDataPacket>('SELECT attempts FROM login_challenges WHERE id = ? LIMIT 1', [id]);
-  if (!rows.length) return false;
-  if (Number(rows[0].attempts) > MAX_ATTEMPTS) {
-    await consumeChallenge(id);
-    return false;
-  }
-  return true;
-}
-
-export async function consumeChallenge(id: string): Promise<void> {
-  execute('DELETE FROM login_challenges WHERE id = ?', [id]).catch(() => {});
 }

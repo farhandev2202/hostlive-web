@@ -1,12 +1,12 @@
 "use client";
 
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { CalendarRange, Radio } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
-import { hhmm, jakartaDate, jakartaMinutes } from '@/lib/time';
-import {sessionBoardSlots,type BoardStudio} from '@/lib/session-work-plan';
+import { fmtActualSessionTime, hhmm, jakartaDate, jakartaMinutes } from '@/lib/time';
+import {sessionBoardSlots,studioScheduleName,type BoardStudio} from '@/lib/session-work-plan';
 import type { Session } from '../types';
 
 export interface SlotBoardStudio extends BoardStudio {name:string;active?:boolean}
@@ -45,7 +45,7 @@ function datesBetween(from: string, to: string): string[] {
 
 export function SlotBoard({
   sessions,
-  studios,
+  studios: allStudios,
   month,
   from,
   to,
@@ -54,6 +54,10 @@ export function SlotBoard({
   onToChange,
   onDateChange,onEditSession,onAddSession,
 }: SlotBoardProps) {
+  const [studioFilter,setStudioFilter]=useState('');
+  const [hostFilter,setHostFilter]=useState('');
+  const studios=allStudios.filter(studio=>!studioFilter||studio.id===studioFilter);
+  const hosts=[...new Map(sessions.map(session=>[session.hostId,session.hostName]))].sort((a,b)=>a[1].localeCompare(b[1]));
   const dates = useMemo(() => datesBetween(from, to), [from, to]);
 
   const mainSessions = useMemo(
@@ -64,13 +68,14 @@ export function SlotBoard({
   const byStudioDate = useMemo(() => {
     const map = new Map<string, Session[]>();
     for (const s of mainSessions) {
+      if(hostFilter&&s.hostId!==hostFilter)continue;
       const key = `${s.studioId}|${s.date}`;
       const list = map.get(key) || [];
       list.push(s);
       map.set(key, list);
     }
     return map;
-  }, [mainSessions]);
+  }, [mainSessions,hostFilter]);
 
   const daySessions = useMemo(
     () => mainSessions.filter((s) => s.date === date),
@@ -81,7 +86,7 @@ export function SlotBoard({
   const [y, m] = month.split('-').map(Number);
   const monthEnd = `${month}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0')}`;
 
-  const totalFilled=mainSessions.filter(s=>s.date>=from&&s.date<=to).length;
+  const totalFilled=mainSessions.filter(s=>s.date>=from&&s.date<=to&&(!hostFilter||s.hostId===hostFilter)&&(!studioFilter||s.studioId===studioFilter)).length;
 
   return (
     <Card>
@@ -161,7 +166,7 @@ export function SlotBoard({
                           const list = byStudioDate.get(`${studio.id}|${d}`) || [];
                           const filled=list.length;
                           const live = list.some((s) => s.status === 'berjalan');
-                          const full=filled>0&&sessionBoardSlots(studio,d,list).every(s=>!!s.session);
+                          const full=!hostFilter&&filled>0&&sessionBoardSlots(studio,d,list).every(s=>!!s.session);
                           return (
                             <td key={d} className="p-0.5">
                               <button
@@ -169,7 +174,7 @@ export function SlotBoard({
                                 onClick={() => onDateChange(d)}
                                 title={
                                   filled > 0
-                                    ? `${d} — ${filled} sesi\n${list.map((s) => `${s.hostName} ${hhmm(s.slotStart)} (${s.status})`).join('\n')}`
+                                    ? `${d} — ${filled} sesi\n${list.map((s) => `${s.hostName} ${fmtActualSessionTime(s)} (${s.status})`).join('\n')}`
                                     : `${d} — kosong`
                                 }
                                 className={cn(
@@ -186,7 +191,7 @@ export function SlotBoard({
                               >
                                 {filled > 0 ? filled : '·'}
                                 {live && <span className="absolute right-0.5 top-0.5 h-1.5 w-1.5 rounded-full bg-signal" />}
-                              </button>
+                       </button>
                             </td>
                           );
                         })}
@@ -214,10 +219,21 @@ export function SlotBoard({
                 />
               </div>
 
+              <div className="flex flex-wrap gap-2">
+                <select aria-label="Studio di papan" value={studioFilter} onChange={e=>setStudioFilter(e.target.value)} className="rounded-md border border-input bg-background p-2 text-sm">
+                  <option value="">Semua studio</option>
+                  {allStudios.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}
+                </select>
+                <select aria-label="Host di papan" value={hostFilter} onChange={e=>setHostFilter(e.target.value)} className="rounded-md border border-input bg-background p-2 text-sm">
+                  <option value="">Semua host</option>
+                  {hosts.map(([id,name])=><option key={id} value={id}>{name}</option>)}
+                </select>
+              </div>
               <p className="text-xs text-muted-foreground">Klik sesi untuk mengedit. Slot kosong mengikuti jam kerja studio dan dapat diisi manual.</p>
               {studios.map((studio) => {
                 const studioSessions = daySessions.filter((s) => s.studioId === studio.id);
-                const hours=sessionBoardSlots(studio,date,studioSessions);
+                const boardStudio=date>=jakartaDate()?{...studio,openHour:0,closeHour:24,dates24h:[date],campaigns:[],dailyOperations:[],dailyOperation:undefined,config:undefined}:studio;
+                const hours=sessionBoardSlots(boardStudio,date,studioSessions).filter(slot=>!hostFilter||slot.session?.hostId===hostFilter);
                 return (
                   <div key={studio.id}>
                     <div className="mb-2 flex items-baseline justify-between gap-2">
@@ -225,19 +241,22 @@ export function SlotBoard({
                         {studio.name}
                       </span>
                       <span className="font-mono text-[10px] uppercase tracking-[0.1em] text-muted-foreground">
-                        {studioSessions.length} sesi · {hours.filter(s=>!s.session).length} slot kosong
+                        {hours.filter(s=>s.session).length} sesi · {hours.filter(s=>!s.session).length} slot kosong
                       </span>
                     </div>
                     <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8">
                       {hours.map((slot)=>{
                        const {start,end,session}=slot;
+                       const schedule=date>=jakartaDate()?'Studio 24 jam':studioScheduleName(studio,date,start);
+                       const status=session?.status==='berjalan'?'Live':session?.status==='menunggu_hasil'?'Menunggu hasil':session?'Selesai':'Kosong';
                        const live=session?.status==='berjalan',editable=session?.status==='selesai'&&!!onEditSession;
                        const now=jakartaMinutes(),today=jakartaDate();
                        const manualEnd=slot.flexible&&date===today?Math.min(end,now):end;
                        const canAdd=!session&&studio.active!==false&&!!onAddSession&&(date<today||date===today&&manualEnd<=now)&&manualEnd>start;
                        const label=hhmm(start)+'–'+hhmm(end);
                        return <button key={session?.id??'empty-'+start+'-'+end} type="button" disabled={!editable&&!canAdd} onClick={()=>{if(editable&&session)onEditSession?.(session);else if(canAdd)onAddSession?.(studio.id,date,start,manualEnd,slot.flexible)}} aria-label={label+' '+(session?session.hostName:slot.flexible?'Fleksibel kosong':'Kosong')+(editable?', edit sesi':canAdd?', tambah sesi':'')} className={cn('min-h-12 min-w-0 rounded-md border px-2 py-1.5 text-left focus-visible:ring-2 focus-visible:ring-ring',live?'border-signal/40 bg-signal/10 text-signal':session?'border-border bg-muted':'border-dashed border-border text-muted-foreground',editable||canAdd?'hover:border-primary hover:bg-accent':'disabled:cursor-default')}>
-                         <span className="block whitespace-nowrap font-mono text-[11px] font-medium tabular-nums">{label}</span><span className="block truncate text-xs">{session?session.hostName:slot.flexible?'Fleksibel · kosong':'Kosong'}{live?' · Live':session?.status==='menunggu_hasil'?' · Menunggu':''}</span>
+                         <span className="block font-mono text-[11px] font-medium tabular-nums">{label}</span><span className="block truncate text-xs">{session?session.hostName:slot.flexible?'Fleksibel · kosong':'Kosong'}{live?' · Live':session?.status==='menunggu_hasil'?' · Menunggu':''}</span>
+                         <span className="block truncate text-[10px] text-muted-foreground" title={schedule}>{schedule}</span>
                        </button>
                       })}
                     </div>

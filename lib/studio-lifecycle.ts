@@ -1,15 +1,9 @@
 import { getPool,type RowDataPacket } from './db';
-import { ensureStudioConfig } from './studio-config-db';
-import { ensureTiktokOrdersTable } from './tiktok-import';
-import { ensureHostCenterTables } from './host-center-db';
 import { mapStudio } from './mappers';
 import { fail,ok } from './http';
 import { withLiveMutation } from './live-mutation';
 import type { Host } from './types';
 export async function studioLifecycle(id:string,action:'archive'|'restore'|'delete',actor:Host,confirmation?:unknown){
- await ensureStudioConfig();
- // Ensure legacy optional history tables exist before starting the transaction.
- await ensureTiktokOrdersTable();await ensureHostCenterTables();
  return withLiveMutation(async()=>{
  const c=await getPool().getConnection();let committed=false;
  try{
@@ -19,7 +13,6 @@ export async function studioLifecycle(id:string,action:'archive'|'restore'|'dele
  const s=mapStudio(rows[0]);
  const [open]=await c.query<RowDataPacket[]>("SELECT id FROM sessions WHERE studio_id=? AND status IN ('berjalan','menunggu_hasil') LIMIT 1 FOR UPDATE",[id]);
  if(open.length)return fail('Selesaikan sesi live dan input hasil sebelum mengubah status studio.',409);
- if((s.campaigns??[]).some(c=>c.end===null||c.end>Date.now()))return fail('Akhiri campaign aktif atau terjadwal sebelum mengubah status studio.',409);
  if(action==='delete'){
  if((s.campaigns??[]).length)return fail('Studio memiliki riwayat campaign. Gunakan Arsipkan.',409);
  if(confirmation!==s.name)return fail('Nama konfirmasi studio tidak cocok.',400);

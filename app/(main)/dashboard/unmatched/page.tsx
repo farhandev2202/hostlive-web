@@ -1,5 +1,6 @@
 "use client";
 
+import { fmtActualSessionTime } from '@/lib/time';
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -51,6 +52,8 @@ interface CandidateSession {
   date: string;
   slotStart: number;
   slotEnd: number;
+  startedAt: number;
+  endedAt: number | null;
   status: string;
   verified: boolean;
 }
@@ -500,7 +503,7 @@ export default function UnmatchedOrdersPage() {
                     <option value="">-- Pilih Sesi Host --</option>
                     {matchingCandidates.map((s) => (
                       <option key={s.id} value={s.id}>
-                        {s.date} ({formatSlot(s.slotStart)}–{formatSlot(s.slotEnd)}) — {s.hostName}
+                        {fmtActualSessionTime(s)} — {s.hostName}
                         {s.verified ? ' [Verified]' : ''}
                       </option>
                     ))}

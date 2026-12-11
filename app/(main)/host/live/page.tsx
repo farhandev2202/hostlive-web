@@ -17,7 +17,7 @@ import {
   finishSession,
 } from '@/lib/api-service';
 import { useRouter } from 'next/navigation';
-import { jakartaDate, jakartaMonth, jakartaMinutes, hhmm, slotsFor, slotStartable, fmtDuration } from '@/lib/time';
+import { fmtActualSessionTime, jakartaDate, jakartaMonth, jakartaMinutes, hhmm, slotsFor, slotStartable, fmtDuration } from '@/lib/time';
 import { parseCount } from '@/lib/validate';
 import {
   Home,
@@ -84,12 +84,13 @@ export default function HostPage() {
   const { user, loading: authLoading } = useAuth();
   const router = useRouter();
   const [sessions, setSessions] = useState<Session[]>([]);
-  const [taken,setTaken]=useState<{date:string;slots:{studioId:string;start:number;end:number}[];plans:{studioId:string;start:number;end:number;assigned:boolean;flexible:boolean;notBefore:number}[];backupStudioIds:string[];workModes:HostWorkMode[]}|null>(null);
+  const [taken,setTaken]=useState<{date:string;slots:{studioId:string;start:number;end:number}[];plans:{studioId:string;start:number;end:number;assigned:boolean;flexible:boolean;notBefore:number}[];backupStudioIds:string[];schedules:{studioId:string;key:string;name:string;open:number|null;close:number|null;duration:number|null}[];workModes:HostWorkMode[]}|null>(null);
   const [openSessions, setOpenSessions] = useState<Session[]>([]);
   const [studios, setStudios] = useState<Studio[]>([]);
   const [myTarget, setMyTarget] = useState<TargetData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [liveDuration,setLiveDuration]=useState<60|1440>(60);
   const [selectedStudio, setSelectedStudio] = useState('');
   const [showFinishModal, setShowFinishModal] = useState(false);
   const [finishError, setFinishError] = useState<string | null>(null);
@@ -97,7 +98,7 @@ export default function HostPage() {
   const [now, setNow] = useState(() => Date.now());
   const actionRef=useRef(false);
   const [actionBusy,setActionBusy]=useState(false);
-  const [confirmAction,setConfirmAction]=useState<{kind:'start'|'cover'|'stop'|'work';slot?:number;end?:number;id?:string;label:string;workKey?:string;optionId?:string;date?:string}|null>(null);
+  const [confirmAction,setConfirmAction]=useState<{kind:'start'|'cover'|'stop'|'work';duration?:60|1440;slot?:number;end?:number;id?:string;label:string;workKey?:string;optionId?:string;date?:string}|null>(null);
   const fetchRef=useRef(0);
 
   const fetchData = useCallback(async () => {
@@ -109,12 +110,12 @@ export default function HostPage() {
         getStudios(false),
         getSessions('open'),
         getTargets(month),
-        fetchApi<{date:string;slots:{studioId:string;start:number;end:number}[];plans:{studioId:string;start:number;end:number;assigned:boolean;flexible:boolean;notBefore:number}[];backupStudioIds:string[];workModes:HostWorkMode[]}>("/api/sessions?scope=slots"),
+        fetchApi<{date:string;slots:{studioId:string;start:number;end:number}[];plans:{studioId:string;start:number;end:number;assigned:boolean;flexible:boolean;notBefore:number}[];backupStudioIds:string[];schedules:{studioId:string;key:string;name:string;open:number|null;close:number|null;duration:number|null}[];workModes:HostWorkMode[]}>("/api/sessions?scope=slots"),
       ]);
 
       if(request!==fetchRef.current)return;
       if(!sessionsRes.ok||!studiosRes.ok||!openRes.ok||!targetsRes.ok||!slotsRes.ok){setError('Gagal memperbarui data live. Muat ulang.');return;}
-      if(slotsRes.ok)setTaken({date:slotsRes.date,slots:slotsRes.slots,plans:slotsRes.plans,backupStudioIds:slotsRes.backupStudioIds,workModes:slotsRes.workModes??[]});
+      if(slotsRes.ok)setTaken({date:slotsRes.date,slots:slotsRes.slots,plans:slotsRes.plans,backupStudioIds:slotsRes.backupStudioIds,schedules:slotsRes.schedules??[],workModes:slotsRes.workModes??[]});
       setSessions(sessionsRes.sessions as Session[]);
 
       setStudios(studiosRes.studios as Studio[]);
@@ -176,10 +177,9 @@ export default function HostPage() {
     try{await task();}catch{setError('Gagal menjalankan tindakan. Coba lagi.');}
     finally{actionRef.current=false;setActionBusy(false);}
   };
-  const handleStartSession=(slot:number)=>{
-    if(!selectedStudio||actionRef.current)return;
-    const plan=slots.find(p=>p.start===slot);if(!plan)return;
-    setConfirmAction({kind:'start',slot,end:plan.end,id:selectedStudio,workKey:selectedWorkMode?.key,label:'Mulai live di '+(selectedStudioData?.name||'studio')+' / '+(plan.flexible?'Sesi fleksibel hingga '+hhmm(plan.end):hhmm(slot)+'–'+hhmm(plan.end))+' WIB?'});
+  const handleStartSession=()=>{
+    if(!selectedStudio||actionRef.current||studioActiveSession)return;
+    setConfirmAction({kind:'start',id:selectedStudio,duration:liveDuration,label:'Mulai live di '+selectedStudioData?.name+' ('+(liveDuration===60?'1 jam':'fleksibel hingga 24 jam')+')?'});
   };
   const handleStartCover=(id:string)=>{
     if(actionRef.current)return;
@@ -195,8 +195,12 @@ export default function HostPage() {
     const action=confirmAction;if(!action||actionRef.current)return;
     setConfirmAction(null);
     await runAction(async()=>{
-      const res=action.kind==='start'?await startSession(action.id!,action.slot!,action.end,action.workKey):action.kind==='work'?await fetchApi('/api/studio-work-options',{method:'POST',body:JSON.stringify({studioId:action.id,optionId:action.optionId,date:action.date,expectedKey:action.workKey})}):action.kind==='cover'?await startCover(action.id!):await stopSession(action.id!);
-      if(res.ok)await fetchData();else setError(res.err);
+      const res=action.kind==='start'?await fetchApi('/api/sessions',{method:'POST',body:JSON.stringify({action:'start',studioId:action.id,duration:action.duration})}):action.kind==='work'?await fetchApi('/api/studio-work-options',{method:'POST',body:JSON.stringify({studioId:action.id,optionId:action.optionId,date:action.date,expectedKey:action.workKey})}):action.kind==='cover'?await startCover(action.id!):await stopSession(action.id!);
+      if(res.ok)await fetchData();
+      else {
+        if(action.kind==='start'||action.kind==='work')await fetchData();
+        setError(res.err);
+      }
     });
   };
   const handleFinishSession=async()=>{
@@ -214,14 +218,8 @@ export default function HostPage() {
     (s) => s.allowedHostIds === null || (user ? s.allowedHostIds.includes(user.id) : true),
   );
   const selectedStudioData = availableStudios.find((s) => s.id === selectedStudio);
-  const selectedWorkMode=taken?.workModes?.find(m=>m.studioId===selectedStudio);
-  const handleWorkSelect=(option:WorkOption)=>{if(!selectedWorkMode||!taken||actionRef.current)return;setConfirmAction({kind:'work',id:selectedStudio,optionId:option.id,date:taken.date,workKey:selectedWorkMode.key,label:'Gunakan '+option.name+' untuk '+selectedStudioData?.name+' hari ini? Semua host studio akan mengikuti aturan ini.'})};
   const today = jakartaDate();
-  const currentMonth = jakartaMonth();
-  const nowMin = jakartaMinutes();
-  const slots=selectedStudioData&&taken?.date===today?taken.plans.filter(p=>p.studioId===selectedStudio&&p.end>nowMin):[];
-
-  // Real-time studio occupancy check
+  const currentMonth=jakartaDate().slice(0,7);
   const studioActiveSession = selectedStudio
     ? openSessions.find((s) => s.studioId === selectedStudio && s.status === 'berjalan')
     : undefined;
@@ -253,16 +251,6 @@ export default function HostPage() {
   );
   const monthGmv = monthCompletedMain.reduce((sum, s) => sum + (s.gmv || 0), 0);
   const monthSessionCount = monthCompletedMain.length;
-
-  const fmtWibTime = (ts: number | null | undefined, withSec = false) => {
-    if (!ts) return '--:--';
-    const d = new Date(ts + 7 * 3600000);
-    const h = String(d.getUTCHours()).padStart(2, '0');
-    const m = String(d.getUTCMinutes()).padStart(2, '0');
-    if (!withSec) return `${h}:${m}`;
-    const sec = String(d.getUTCSeconds()).padStart(2, '0');
-    return `${h}:${m}:${sec}`;
-  };
 
   return (
     <div className="space-y-6">
@@ -356,30 +344,11 @@ export default function HostPage() {
                     </div>
                   )}
 
-                  <div className="rounded-xl border border-border bg-muted/30 p-4 text-center"><p className="text-xs text-muted-foreground">{myActiveSession.status==='berjalan'?'Durasi live':'Durasi sejak berhenti'}</p><p className="mt-1 font-mono text-3xl font-semibold tabular-nums">{durationClock(activeDuration)}</p>{myActiveSession.status==='berjalan'&&<p className="mt-1 text-xs text-muted-foreground">{now<slotEndAt?(myActiveSession.flexible?'Sampai jam tutup ':'Sisa slot ')+durationClock(slotEndAt-now):'Overtime '+durationClock(now-slotEndAt)}</p>}</div>
+                  <div className="rounded-xl border border-border bg-muted/30 p-4 text-center"><p className="text-xs text-muted-foreground">{myActiveSession.status==='berjalan'?'Durasi live':'Durasi sejak berhenti'}</p><p className="mt-1 font-mono text-3xl font-semibold tabular-nums">{durationClock(activeDuration)}</p>{myActiveSession.status==='berjalan'&&<p className="mt-1 text-xs text-muted-foreground">{now<slotEndAt?('Sisa durasi rencana ')+durationClock(slotEndAt-now):'Overtime '+durationClock(now-slotEndAt)}</p>}</div>
                   <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                     <div className="space-y-2">
                       <h3 className="text-2xl font-semibold leading-tight tracking-tight text-foreground">{myActiveSession.studioName}</h3>
-                      <div className="flex items-baseline gap-2 font-mono text-sm tabular-nums text-foreground">
-                        <span>{hhmm(myActiveSession.slotStart)}</span>
-                        <span className="text-muted-foreground">–</span>
-                        <span>{hhmm(myActiveSession.slotEnd)}</span>
-                        <span className="font-sans text-[10px] uppercase tracking-[0.12em] text-muted-foreground">WIB</span>
-                      </div>
-                      <p className="text-xs text-muted-foreground">
-                        Mulai{' '}
-                        <span className="font-mono font-medium text-foreground">
-                          {fmtWibTime(myActiveSession.startedAt, true)} WIB
-                        </span>
-                        {myActiveSession.endedAt && (
-                          <>
-                            {' '}· Berhenti{' '}
-                            <span className="font-mono font-medium text-foreground">
-                              {fmtWibTime(myActiveSession.endedAt, true)} WIB
-                            </span>
-                          </>
-                        )}
-                      </p>
+                      <p className="text-sm font-mono">{fmtActualSessionTime(myActiveSession)}</p>
                       {myActiveSession.coverOf && (
                         <p className="text-xs text-muted-foreground">
                           Backup untuk <span className="font-semibold text-foreground">{myActiveSession.coversHostName}</span>
@@ -484,47 +453,16 @@ export default function HostPage() {
                     </select>
                   </div>
 
-                  {selectedWorkMode&&taken?.date===today&&<HostWorkOptions mode={selectedWorkMode} hostId={user?.id??""} busy={actionBusy||!!confirmAction} blocked={openSessions.some(s=>s.studioId===selectedStudio&&(s.status==='berjalan'||s.status==='menunggu_hasil'))} onSelect={handleWorkSelect}/>}
-                  {selectedStudio && (
-                    <div className="space-y-2.5">
-                      <div className="flex flex-wrap items-baseline justify-between gap-2">
-                        <span className="text-sm font-medium text-foreground" id="slot-label">
-                          Mulai live
-                        </span>
-                        {!selectedWorkMode&&<span className="text-xs text-muted-foreground">Pilih slot yang siap</span>}
-                      </div>
-                      {slots.length === 0 ? (
-                        <div className="rounded-lg border border-dashed border-border p-4 text-center text-sm text-muted-foreground">
-                          Tidak ada slot tersisa untuk hari ini.
-                        </div>
-                      ) : (
-                        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
-                          {slots.map((plan) => {
-                            const slot=plan.start;
-                            const used=taken?.date===today&&taken.slots.some(x=>x.studioId===selectedStudio&&x.start<plan.end&&x.end>slot);
-                            const startable = nowMin>=Math.max(slot-10,plan.notBefore)&&nowMin<plan.end&&plan.assigned&&!used&&taken?.date===today;
-                            return (
-                              <button
-                                key={slot}
-                                type="button"
-                                onClick={() => handleStartSession(slot)}
-                                disabled={!startable||actionBusy||!!studioActiveSession}
-                                title={studioActiveSession?'Studio sedang digunakan':startable ? `Mulai ${hhmm(slot)}` : 'Belum waktunya / sudah lewat'}
-                                className={cn(
-                                  'flex min-h-10 items-center justify-center rounded-[4px] border font-mono text-xs tabular-nums transition-colors',plan.flexible?'col-span-full min-h-12':'',
-                                  startable
-                                    ? 'border-success/70 bg-success/5 text-foreground hover:bg-success/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
-                                    : 'cursor-not-allowed border-dashed border-border text-muted-foreground',
-                                )}
-                              >
-                                <span className="flex flex-col items-center"><span>{plan.flexible?'Mulai live hingga '+hhmm(plan.end):hhmm(slot)+'–'+hhmm(plan.end)}</span><span className="text-[9px]">{used?'Terisi':!plan.assigned?'Host lain':studioActiveSession?'Dipakai':startable?'Siap':'Nanti'}</span></span>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      )}
-                    </div>
-                  )}
+                  {selectedStudio && <div className="space-y-3">
+                    <p className="text-sm text-muted-foreground">Studio tersedia 24 jam WIB.</p>
+                    <label className="block text-sm font-medium" htmlFor="live-duration">Durasi sesi</label>
+                    <select id="live-duration" value={liveDuration} onChange={e=>setLiveDuration(e.target.value==='1440'?1440:60)} className="w-full rounded-md border border-input bg-background p-2 text-sm">
+                      <option value={60}>1 jam</option>
+                      <option value={1440}>Fleksibel hingga 24 jam</option>
+                    </select>
+                    <Button type="button" onClick={handleStartSession} disabled={actionBusy||!!studioActiveSession}>Mulai Live</Button>
+                    {studioActiveSession&&<p className="text-sm text-muted-foreground">Studio sedang digunakan.</p>}
+                  </div>}
                 </CardContent>
               </Card>
             )}
@@ -552,7 +490,7 @@ export default function HostPage() {
                           <div className="min-w-0">
                             <div className="truncate font-semibold text-foreground">{s.hostName}</div>
                             <div className="text-xs text-muted-foreground">
-                              {s.studioName} · <span className="font-mono">{hhmm(s.slotStart)} - {hhmm(s.slotEnd)}</span>
+                              {s.studioName} · <span className="font-mono">{fmtActualSessionTime(s)}</span>
                             </div>
                           </div>
                           <Button
@@ -576,7 +514,7 @@ export default function HostPage() {
                           <tr>
                             <th className="px-6 py-3">Host</th>
                             <th className="px-6 py-3">Studio</th>
-                            <th className="px-6 py-3">Slot</th>
+                            <th className="px-6 py-3">Waktu aktual</th>
                             <th className="px-6 py-3 text-right">Aksi</th>
                           </tr>
                         </thead>
@@ -586,7 +524,7 @@ export default function HostPage() {
                               <td className="px-6 py-3.5 font-medium text-foreground">{s.hostName}</td>
                               <td className="px-6 py-3.5 text-muted-foreground">{s.studioName}</td>
                               <td className="px-6 py-3.5 font-mono text-muted-foreground">
-                                {hhmm(s.slotStart)} - {hhmm(s.slotEnd)}
+                                {fmtActualSessionTime(s)}
                               </td>
                               <td className="px-6 py-3.5 text-right">
                                 <Button
@@ -636,13 +574,11 @@ export default function HostPage() {
                               {s.coverOf && <span className="ml-1.5 text-xs font-normal text-muted-foreground">(Backup)</span>}
                             </span>
                             <span className="font-mono text-xs text-muted-foreground">
-                              Slot {hhmm(s.slotStart)}–{hhmm(s.slotEnd)}
+                              {fmtActualSessionTime(s)}
                             </span>
                           </div>
                           <div className="flex items-center justify-between text-xs text-muted-foreground">
-                            <span className="font-mono">
-                              {fmtWibTime(s.startedAt, true)} – {fmtWibTime(s.endedAt, true)} WIB
-                            </span>
+
                             {!s.coverOf && (
                               <span className="font-mono font-semibold text-foreground">
                                 Rp {(s.gmv || 0).toLocaleString('id-ID')} · {s.closings || 0} closing
@@ -659,8 +595,7 @@ export default function HostPage() {
                         <thead className="border-y border-border bg-muted/50 text-xs font-semibold uppercase text-muted-foreground">
                           <tr>
                             <th className="px-6 py-3">Studio</th>
-                            <th className="px-6 py-3">Slot</th>
-                            <th className="px-6 py-3">Mulai – Berhenti</th>
+                            <th className="px-6 py-3">Waktu aktual</th>
                             <th className="px-6 py-3 text-right">GMV</th>
                             <th className="px-6 py-3 text-right">Closing</th>
                           </tr>
@@ -673,11 +608,9 @@ export default function HostPage() {
                                 {s.coverOf && <span className="ml-1.5 text-xs text-muted-foreground">(Backup)</span>}
                               </td>
                               <td className="px-6 py-3 font-mono text-muted-foreground">
-                                {hhmm(s.slotStart)} - {hhmm(s.slotEnd)}
+                                {fmtActualSessionTime(s)}
                               </td>
-                              <td className="whitespace-nowrap px-6 py-3 font-mono text-xs text-muted-foreground">
-                                {fmtWibTime(s.startedAt, true)} – {fmtWibTime(s.endedAt, true)} WIB
-                              </td>
+
                               <td className="px-6 py-3 text-right font-mono text-foreground">
                                 {s.coverOf ? '-' : `Rp ${(s.gmv || 0).toLocaleString('id-ID')}`}
                               </td>

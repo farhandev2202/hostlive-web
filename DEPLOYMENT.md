@@ -68,3 +68,17 @@ When no TikTok opening exists, the balance is calculated from all recorded paid 
 ## Opening history review and pending commission
 
 Manual TikTok openings remain authoritative. An explicit opening later than available history now displays the omitted paid/withdrawal amounts and the full-history zero-opening estimate. Use the confirmed automatic-mode action to remove only the opening configuration (audited, stale version checked); do not reset a genuine reconciled balance without checking history. New manual later openings require explicit acknowledgement. Monthly balances share one rolling calculation. Neraca separately shows pending commission by current imported status and order date (current/earlier months), excluded from realized assets and net worth. Pending history is not a reconstructed historical status ledger. No schema change beyond v10.
+
+
+## Monthly report snapshot (v11)
+
+Apply the additive v11 maintenance migration before activating this release. It adds `month_report_status.snapshot_json`. The readiness endpoint checks the required tables and migration columns. The application expects schema changes to be applied by the migration, and its runtime account can use ordinary data permissions.
+
+Finalization requires completed and verified main sessions. Reports finalized under v11 use the saved snapshot for on-screen results and CSV/XLSX exports. Product and store details use the WIB date of the attributed session, including orders after midnight. A pre-v11 final report has no snapshot to reconstruct from the original finalization date. To capture its current numbers, review the report, reopen it, and finalize again. Target edits and imports affecting locked operational months require reopening first.
+
+After building, run the local HTTP regression with `node --env-file=.env.local --import tsx scripts/test-audit-regressions.ts`. It starts the production build on localhost and creates and removes a dedicated MySQL test schema. The test account needs local schema creation and deletion privileges.
+
+
+## Continuous studio hours and LIVE attribution (v12)
+
+Apply the additive maintenance migration after finishing open sessions and before activating this release. It adds nullable performer session and host references to operational LIVE orders. Existing linked orders and finalized snapshots retain their original attribution. Verify the Host start and stop flow, import, and host exports before ending maintenance.

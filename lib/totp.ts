@@ -103,3 +103,12 @@ export function normalizeRecoveryCode(code: string): string {
 export function hashRecoveryCode(code: string): string {
   return createHash('sha256').update(normalizeRecoveryCode(code)).digest('hex');
 }
+
+export function recoveryHashes(raw: unknown): string[] {
+  try {
+    const list: unknown = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    return Array.isArray(list) ? list.filter((value): value is string => typeof value === 'string') : [];
+  } catch {
+    return [];
+  }
+}

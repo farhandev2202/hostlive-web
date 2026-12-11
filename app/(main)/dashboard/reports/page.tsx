@@ -643,7 +643,7 @@ export default function ReportsPage() {
                 </p>
               ) : (
                 <p className="text-sm text-muted-foreground">
-                  Tandai laporan bulan ini sebagai <strong>Final</strong>. Status ini menjadi penanda bahwa angka sudah disetujui.
+                  Selesaikan dan verifikasi sesi utama sebelum finalisasi. Angka laporan dan ekspor akan disimpan saat status menjadi <strong>Final</strong>.
                 </p>
               )}
               <div className="space-y-1.5">

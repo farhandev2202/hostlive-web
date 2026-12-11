@@ -123,6 +123,20 @@ export function studioBreakdown(sessions: Session[], month: string) {
   return [...map.values()].sort((a, b) => b.gmv - a.gmv);
 }
 
+export function buildHostMonthlyReport(sessions: Session[], month: string, hostId: string) {
+  const { commission: _commission, ...totals } = aggregate(sessions, undefined, undefined, hostId);
+  return {
+    month,
+    leaderboard: backupLeaderboard(sessions, month),
+    dailyTrend: dailySeries(sessions, month).map(({ commission: _commission, ...day }) => day),
+    studioBreakdown: studioBreakdown(sessions, month).map(({ commission: _commission, ...studio }) => studio),
+    mine: {
+      totals,
+      daily: dailyAggregate(sessions, hostId, month).map(({ date, agg: { commission: _commission, ...agg } }) => ({ date, agg })),
+    },
+  };
+}
+
 const csvEscape = (v: unknown): string => {
   let s = String(v ?? '');
   // Cegah CSV/formula injection saat file dibuka di Excel:

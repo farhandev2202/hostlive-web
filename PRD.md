@@ -16,7 +16,7 @@
 |---|---|
 | Bentrok pemakaian studio | Satu studio hanya boleh dipakai satu sesi live pada satu waktu, dan satu slot hanya sekali per hari |
 | Host berhalangan di tengah live | Host lain dapat **membackup** (mengambil alih) sesi yang sedang berjalan |
-| Hasil live (viewers, GMV, komisi, closing) dicatat manual | Host mengisi hasil setelah sesi, pengelola mengoreksi dan **memverifikasi** |
+| Hasil live perlu dicatat dan diverifikasi | Host mengisi viewers. Impor Excel mengisi GMV, komisi, dan closing. Admin memeriksa hasil dan **memverifikasi** sesi. |
 | Sesi lupa ditutup | Deteksi sesi "menggantung" dan tutup paksa oleh pengelola |
 | Evaluasi performa | Rekap bulanan per host, target bulanan, leaderboard backup, ekspor CSV |
 | Akuntabilitas perubahan data | Audit log atas koreksi, tutup paksa, verifikasi, studio, dan target |
@@ -247,16 +247,13 @@ Sukses: insert sesi baru `cov_...` berstatus `berjalan` dengan `studio`, `date`,
 
 ### 7.5 Mengisi hasil (`action:'finish'`)
 - Syarat: `session.hostId === user.id` **dan** `status === 'menunggu_hasil'`, jika tidak `409`.
-- Empat angka wajib: `viewers`, `gmv`, `commission`, `closings`. Diurai `parseCount`:
-  - tanda `.`, `_`, dan spasi dibuang (jadi `1.500.000` = 1500000; **koma tidak diterima**),
-  - harus hanya digit, bilangan bulat aman, `0 <= n <= 1.000.000.000.000`.
-  - Gagal -> `400` "Isi semua angka dengan benar - bilangan bulat non-negatif."
-- Sukses: `status='selesai'`. `verified` tetap 0.
-- **Komisi adalah input manual**, tidak dihitung otomatis dari GMV.
+- Host mengisi `viewers` sebagai bilangan bulat non-negatif. Pemisah ribuan mengikuti validasi input sesi.
+- GMV, komisi, dan closing berasal dari impor Excel TikTok.
+- Sukses mengubah status menjadi `selesai`. Sesi tetap menunggu verifikasi Admin.
 
 ### 7.5b Koreksi oleh admin (`action:'adminUpdate'`)
 - Hanya admin. Sesi harus `selesai` dan **bukan backup**, jika tidak `409` "Hasil hanya bisa dikoreksi setelah sesi selesai."
-- Empat angka divalidasi seperti 7.5. `note` dipotong 500 karakter (kosong menjadi NULL). `verified` bernilai 1 hanya bila `body.verified === true`.
+- Admin dapat mengoreksi viewers, catatan, dan status verifikasi. Catatan dibatasi sampai 500 karakter.
 - Menulis audit `session.adminUpdate` dengan `before`/`after` (viewers, gmv, commission, closings, verified, note).
 
 ### 7.6 Tutup paksa sesi menggantung (`action:'resolve'`)
@@ -538,7 +535,7 @@ Dicatat dari pembacaan kode. Ini **temuan**, bukan keputusan. Tiap butir perlu d
 ## 18. Pertanyaan Terbuka
 
 1. Apakah satu slot memang tidak boleh dipakai ulang bila host berhenti lebih awal (perilaku saat ini)?
-2. Apakah `commission` seharusnya dihitung otomatis dari GMV, atau tetap input manual (label CSV "Estimasi")?
+2. Bagaimana menampilkan komisi estimasi dan aktual pada setiap jenis ekspor? Keduanya bersumber dari impor Excel TikTok.
 3. Apakah sesi backup boleh punya hasil sendiri (saat ini selalu kosong)?
 4. Apakah host perlu melihat nama host lain yang sedang live (saat ini terlihat lewat `scope=running`)?
 5. Perlukah admin memakai akun yang sama untuk live sebagai host, atau dipisah akun?

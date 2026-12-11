@@ -23,10 +23,10 @@ export async function GET(req: Request) {
     }
     // Compare sessions with the complete set of orders linked to them, not a limited list.
     const base=`WITH scoped AS (
-      SELECT s.id,s.host_id,s.host_name,s.studio_id,s.studio_name,s.date,s.slot_start,s.slot_end,s.verified,s.gmv,s.commission,s.closings
+      SELECT s.id,s.host_id,s.host_name,s.studio_id,s.studio_name,s.date,s.slot_start,s.slot_end,s.started_at,s.ended_at,s.verified,s.gmv,s.commission,s.closings
       FROM sessions s WHERE s.cover_of IS NULL AND s.status='selesai' AND s.date LIKE ?
     ), compared AS (
-      SELECT s.id,s.host_id,s.host_name,s.studio_id,s.studio_name,s.date,s.slot_start,s.slot_end,s.verified,
+      SELECT s.id,s.host_id,s.host_name,s.studio_id,s.studio_name,s.date,s.slot_start,s.slot_end,s.started_at,s.ended_at,s.verified,
         COALESCE(s.gmv,0) AS session_gmv,COALESCE(s.commission,0) AS session_commission,COALESCE(s.closings,0) AS session_closings,
         COUNT(t.order_id) AS order_count,
         COALESCE(SUM(CASE WHEN LOWER(TRIM(t.payment_status))<>'tidak memenuhi syarat' THEN t.gmv ELSE 0 END),0) AS order_gmv,
@@ -34,7 +34,7 @@ export async function GET(req: Request) {
         COALESCE(SUM(CASE WHEN t.order_id IS NOT NULL AND LOWER(TRIM(t.payment_status))<>'tidak memenuhi syarat' THEN 1 ELSE 0 END),0) AS valid_orders,
         COALESCE(SUM(CASE WHEN t.studio_id<>s.studio_id THEN 1 ELSE 0 END),0) AS wrong_studio
       FROM scoped s LEFT JOIN tiktok_orders t ON t.session_id=s.id
-      GROUP BY s.id,s.host_id,s.host_name,s.studio_id,s.studio_name,s.date,s.slot_start,s.slot_end,s.verified,s.gmv,s.commission,s.closings
+      GROUP BY s.id,s.host_id,s.host_name,s.studio_id,s.studio_name,s.date,s.slot_start,s.slot_end,s.started_at,s.ended_at,s.verified,s.gmv,s.commission,s.closings
     ), classified AS (
       SELECT compared.*, CASE WHEN order_count=0 THEN 'no_orders' WHEN wrong_studio>0 OR session_gmv<>order_gmv OR session_commission<>order_commission OR session_closings<>valid_orders THEN 'different' ELSE 'matched' END AS result FROM compared
     )`;
@@ -44,6 +44,6 @@ export async function GET(req: Request) {
     const total=Number(status==='all'?counts.total:counts[status]||0);
     const p=Math.min(page,Math.max(1,Math.ceil(total/size)));
     const rows=await query<RowDataPacket>(base+' SELECT * FROM classified'+(status==='all'?'':' WHERE result=?')+' ORDER BY date DESC, slot_start DESC, id LIMIT ? OFFSET ?',[month+'%',...(status==='all'?[]:[status]),size,(p-1)*size]);
-    return ok({page:p,size,total,counts:{all:Number(counts.total),different:Number(counts.different||0),no_orders:Number(counts.no_orders||0),matched:Number(counts.matched||0)},entries:rows.map(x=>({id:String(x.id),hostId:String(x.host_id),hostName:String(x.host_name),studioId:String(x.studio_id),studioName:String(x.studio_name),date:String(x.date),slotStart:Number(x.slot_start),slotEnd:Number(x.slot_end),verified:Boolean(x.verified),sessionGmv:Number(x.session_gmv),orderGmv:Number(x.order_gmv),sessionCommission:Number(x.session_commission),orderCommission:Number(x.order_commission),sessionClosings:Number(x.session_closings),validOrders:Number(x.valid_orders),orderCount:Number(x.order_count),wrongStudio:Number(x.wrong_studio),result:String(x.result)}))});
+    return ok({page:p,size,total,counts:{all:Number(counts.total),different:Number(counts.different||0),no_orders:Number(counts.no_orders||0),matched:Number(counts.matched||0)},entries:rows.map(x=>({id:String(x.id),hostId:String(x.host_id),hostName:String(x.host_name),studioId:String(x.studio_id),studioName:String(x.studio_name),date:String(x.date),slotStart:Number(x.slot_start),slotEnd:Number(x.slot_end),startedAt:Number(x.started_at),endedAt:x.ended_at==null?null:Number(x.ended_at),verified:Boolean(x.verified),sessionGmv:Number(x.session_gmv),orderGmv:Number(x.order_gmv),sessionCommission:Number(x.session_commission),orderCommission:Number(x.order_commission),sessionClosings:Number(x.session_closings),validOrders:Number(x.valid_orders),orderCount:Number(x.order_count),wrongStudio:Number(x.wrong_studio),result:String(x.result)}))});
   }catch(e){console.error('Admin data quality',e);return fail('Gagal memuat data.',500);}
 }

@@ -3,7 +3,7 @@
 Dokumen ini merangkum kontrol keamanan yang **sudah ada di kode**, pengaturan
 yang **wajib dilakukan saat deploy**, dan **risiko residual** yang masih tersisa.
 
-Terakhir diperbarui: 27 November 2026 (audit internal).
+Terakhir diperbarui 11 Desember 2026.
 
 ---
 
@@ -22,11 +22,11 @@ Terakhir diperbarui: 27 November 2026 (audit internal).
 | Rate limit login | 5 percobaan/15 menit per username + 100/15 menit global; `Retry-After` disertakan |
 | Rate limit ganti password | 5 percobaan/15 menit per akun |
 | Password | Minimal 12 karakter, wajib huruf + angka (bcrypt cost 10) |
-| Upload | Maksimal 5 MB, hanya `.xlsx`, maksimal 20.000 baris (parser: `exceljs`) |
+| Impor Excel | File `.xlsx` maksimal 5 MB. Body multipart dibatasi sebelum parsing. Isi workbook dibatasi 64 MB setelah dekompresi, 512 entri berkas, dan 20.000 baris data. |
 | CSV | Escaping kutip + proteksi formula injection (`=`, `+`, `-`, `@`) |
 | Header | `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, `COOP`; di produksi ditambah `HSTS` + **CSP nonce-based** (`script-src 'nonce-…' 'strict-dynamic'`) |
 | Cache | Respons API `Cache-Control: no-store` |
-| Audit log | Login sukses/gagal, CRUD host, ganti password, sesi, target, import, studio |
+| Audit log | Impor, target, finalisasi, verifikasi massal, koreksi sesi, dan verifikasi login 2FA menyimpan audit dalam transaksi yang sama dengan perubahan data. |
 
 ---
 
@@ -70,8 +70,6 @@ DB_NAME=hostlive
 
 | Risiko | Dampak | Mitigasi saat ini |
 |---|---|---|
-| `postcss` (transitif dari `next`) advisory high | Hanya saat build (memproses CSS milik sendiri), tidak diekspos ke user | Menunggu rilis Next 16; jangan build dari sumber CSS yang tidak dipercaya |
-| `uuid` (transitif dari `exceljs`) advisory moderate | Hanya terpicu bila v3/v5/v6 dipanggil dengan `buf`; exceljs tidak memakainya begitu | Tidak ada jalur pemakaian; pantau rilis exceljs |
 | Rate limit in-memory | Reset saat restart; tidak cocok multi-instance | Model deploy satu instance; pindah ke Redis bila scale-out |
 | Secret TOTP tersimpan plaintext di DB | Bila DB bocor, 2FA bisa dibaca | Batasi akses DB; rotate dengan mematikan/mengaktifkan ulang 2FA |
 | Login challenge disimpan di DB | Tabel kecil, dibersihkan otomatis saat kedaluwarsa (5 menit) | Tidak ada data sensitif di dalamnya |

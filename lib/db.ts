@@ -1,4 +1,4 @@
-import mysql, { type Pool, type RowDataPacket, type ResultSetHeader } from 'mysql2/promise';
+import mysql, { type Pool, type PoolConnection, type RowDataPacket, type ResultSetHeader } from 'mysql2/promise';
 
 /**
  * Pool MySQL tunggal (pola singleton globalThis, PRD 3.2) supaya hot-reload dev
@@ -36,6 +36,25 @@ export async function query<T extends RowDataPacket>(sql: string, params: any[] 
 export async function execute(sql: string, params: any[] = []): Promise<ResultSetHeader> {
   const [res] = await getPool().execute<ResultSetHeader>(sql, params);
   return res;
+}
+
+export async function inTransaction<T>(task: (connection: PoolConnection) => Promise<T>): Promise<T> {
+  const connection = await getPool().getConnection();
+  try {
+    await connection.beginTransaction();
+    const result = await task(connection);
+    await connection.commit();
+    return result;
+  } catch (error) {
+    try {
+      await connection.rollback();
+    } catch {
+      connection.destroy();
+    }
+    throw error;
+  } finally {
+    connection.release();
+  }
 }
 
 /** True bila error MySQL berupa pelanggaran UNIQUE/PRIMARY KEY (ER_DUP_ENTRY). */

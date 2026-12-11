@@ -3,7 +3,7 @@
 import { XCircle } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { hhmm, isHanging as sessionHanging } from '@/lib/time';
+import { fmtActualSessionTime, isHanging as sessionHanging } from '@/lib/time';
 import type { Session } from '../types';
 
 interface LiveSessionsTableProps {
@@ -12,20 +12,11 @@ interface LiveSessionsTableProps {
   onResolve: (session: Session) => void;
 }
 
-const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
-
 function formatDuration(from: number): string {
   const ms = Math.max(0, Date.now() - from);
   const hours = Math.floor(ms / 3600000);
   const minutes = Math.floor((ms % 3600000) / 60000);
   return hours > 0 ? `${hours}j ${minutes}m` : `${minutes}m`;
-}
-
-function formatTime(ts: number): string {
-  const d = new Date(ts + WIB_OFFSET_MS);
-  const h = String(d.getUTCHours()).padStart(2, '0');
-  const m = String(d.getUTCMinutes()).padStart(2, '0');
-  return `${h}:${m}`;
 }
 
 export function LiveSessionsTable({ sessions, loading = false, onResolve }: LiveSessionsTableProps) {
@@ -72,7 +63,7 @@ export function LiveSessionsTable({ sessions, loading = false, onResolve }: Live
                     <div className="text-xs text-muted-foreground">backup {s.coversHostName}</div>
                   )}
                   <div className="mt-0.5 text-xs text-muted-foreground">
-                    {s.studioName} · Slot {hhmm(s.slotStart)}–{hhmm(s.slotEnd)}
+                    {s.studioName} · {fmtActualSessionTime(s)}
                   </div>
                 </div>
                 <Button
@@ -98,7 +89,7 @@ export function LiveSessionsTable({ sessions, loading = false, onResolve }: Live
                   )}
                 </div>
                 <span className="font-mono text-muted-foreground">
-                  Mulai {formatTime(s.startedAt)} · {formatDuration(base)}
+                  {formatDuration(base)}
                 </span>
               </div>
             </div>
@@ -113,8 +104,7 @@ export function LiveSessionsTable({ sessions, loading = false, onResolve }: Live
             <tr>
               <th className="px-6 py-3">Host</th>
               <th className="px-6 py-3">Studio</th>
-              <th className="px-6 py-3">Slot</th>
-              <th className="px-6 py-3">Mulai</th>
+              <th className="px-6 py-3">Waktu aktual</th>
               <th className="px-6 py-3">Durasi</th>
               <th className="px-6 py-3">Status</th>
               <th className="px-6 py-3 text-right">Aksi</th>
@@ -135,9 +125,8 @@ export function LiveSessionsTable({ sessions, loading = false, onResolve }: Live
                   </td>
                   <td className="px-6 py-3.5 text-muted-foreground">{s.studioName}</td>
                   <td className="px-6 py-3.5 font-mono text-muted-foreground">
-                    {hhmm(s.slotStart)} - {hhmm(s.slotEnd)}
+                    {fmtActualSessionTime(s)}
                   </td>
-                  <td className="px-6 py-3.5 font-mono text-muted-foreground">{formatTime(s.startedAt)}</td>
                   <td className="px-6 py-3.5 font-mono text-muted-foreground">{formatDuration(base)}</td>
                   <td className="px-6 py-3.5">
                     <div className="flex flex-wrap items-center gap-1.5">

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from 'next/link';
-import { hhmm } from '@/lib/time';
+import { fmtActualSessionTime } from '@/lib/time';
 import { Edit3 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -76,7 +76,7 @@ export function SessionTable({
                       <div className="text-xs text-muted-foreground">backup {s.coversHostName}</div>
                     )}
                     <div className="mt-0.5 text-xs text-muted-foreground">
-                      {s.studioName} · <span className="font-mono">{s.date}</span> ({hhmm(s.slotStart)}–{hhmm(s.slotEnd)})
+                      {s.studioName} · {fmtActualSessionTime(s)}
                     </div>
                   </div>
                 </div>
@@ -145,7 +145,7 @@ export function SessionTable({
               <th className="px-3 py-3 xl:px-6">Tanggal</th>
               <th className="px-3 py-3 xl:px-6">Host</th>
               <th className="px-3 py-3 xl:px-6">Studio</th>
-              <th className="px-3 py-3 xl:px-6">Slot</th>
+              <th className="px-3 py-3 xl:px-6">Waktu aktual</th>
               <th className="px-3 py-3 xl:px-6">Status</th>
               <th className="px-3 py-3 text-right xl:px-6">GMV</th>
               <th className="hidden px-3 py-3 xl:table-cell xl:px-6">Verifikasi</th>
@@ -183,7 +183,7 @@ export function SessionTable({
                 </td>
                 <td className="px-3 py-3.5 text-muted-foreground xl:px-6"><Link className="hover:underline" href={"/dashboard/studios/"+encodeURIComponent(s.studioId)}>{s.studioName}</Link></td>
                 <td className="whitespace-nowrap px-3 py-3.5 font-mono text-muted-foreground xl:px-6">
-                  {hhmm(s.slotStart)} - {hhmm(s.slotEnd)}
+                  {fmtActualSessionTime(s)}
                 </td>
                 <td className="px-3 py-3.5 xl:px-6">
                   <div className="flex flex-col items-start gap-1">

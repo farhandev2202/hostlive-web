@@ -32,9 +32,19 @@ export function fmtDate(s: string): string {
   return `${d}/${m}/${y}`;
 }
 
-export function fmtTime(ms: number): string {
+export function fmtTime(ms: number, seconds = false): string {
   const d = new Date(ms + WIB_OFFSET_MS);
-  return `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
+  return `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}${seconds ? ':' + pad(d.getUTCSeconds()) : ''}`;
+}
+
+/** Show recorded live times in WIB, including a date change across midnight. */
+export function fmtActualSessionTime({ startedAt, endedAt }: { startedAt: number; endedAt: number | null }) {
+  const startDate = jakartaDate(new Date(startedAt + WIB_OFFSET_MS));
+  const start = fmtDate(startDate) + ' ' + fmtTime(startedAt, true) + ' WIB';
+  if (endedAt === null) return start + ' ? belum selesai';
+  const endDate = jakartaDate(new Date(endedAt + WIB_OFFSET_MS));
+  const end = (endDate === startDate ? '' : fmtDate(endDate) + ' ') + fmtTime(endedAt, true) + ' WIB';
+  return start + ' ? ' + end;
 }
 
 export function fmtDuration(ms: number): string {

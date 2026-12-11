@@ -1,13 +1,15 @@
-import type { RowDataPacket } from 'mysql2/promise';
+import type { PoolConnection, RowDataPacket } from 'mysql2/promise';
 import { query } from './db';
-import { ensureStudioConfig } from './studio-config-db';
 import { attachDailyOperations } from './studio-adaptive-db';
 import { jakartaDate } from './time';
 import { mapHost, mapSession, mapStudio } from './mappers';
 import type { Host, Session, Studio } from './types';
 
-export async function loadSessionById(id: string): Promise<Session | null> {
-  const rows = await query<RowDataPacket>('SELECT * FROM sessions WHERE id = ? LIMIT 1', [id]);
+export async function loadSessionById(id: string, connection?: PoolConnection): Promise<Session | null> {
+  const sql = 'SELECT * FROM sessions WHERE id = ? LIMIT 1';
+  const rows = connection
+    ? (await connection.execute<RowDataPacket[]>(sql + ' FOR UPDATE', [id]))[0]
+    : await query<RowDataPacket>(sql, [id]);
   return rows.length ? mapSession(rows[0]) : null;
 }
 
@@ -33,13 +35,11 @@ export async function loadRunningSessions(): Promise<Session[]> {
 }
 
 export async function loadStudio(id: string): Promise<Studio | null> {
-  await ensureStudioConfig();
   const rows = await query<RowDataPacket>('SELECT * FROM studios WHERE id = ? LIMIT 1', [id]);
   return rows.length ? (await attachDailyOperations([mapStudio(rows[0])],jakartaDate()))[0] : null;
 }
 
 export async function loadStudios(includeInactive = false): Promise<Studio[]> {
-  await ensureStudioConfig();
   const rows = await query<RowDataPacket>(
     `SELECT * FROM studios ${includeInactive ? '' : 'WHERE active = 1 AND archived = 0'} ORDER BY sort_order ASC`,
   );

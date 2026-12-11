@@ -27,11 +27,11 @@ async function reminders(conn:PoolConnection,c:Config,now:number){
 export async function dailyReport(conn:PoolConnection,hostId:string,date:string):Promise<DailyReport>{
  const [sessions]=await conn.query<RowDataPacket[]>(`SELECT COUNT(*) AS sessions,COALESCE(SUM(GREATEST(0,COALESCE(ended_at,started_at)-started_at)),0) AS duration,COALESCE(SUM(CASE WHEN cover_of IS NULL THEN viewers ELSE 0 END),0) AS viewers
  FROM sessions WHERE host_id=? AND date=? AND status='selesai'`,[hostId,date]);
- // Same owner-session attribution as the host order page, with studio/link verification.
+ // Match the stored performer used by the host order page.
  const [orders]=await conn.query<RowDataPacket[]>(`SELECT COALESCE(SUM(CASE WHEN LOWER(TRIM(t.payment_status))<>'tidak memenuhi syarat' THEN t.gmv ELSE 0 END),0) AS gmv,
  COALESCE(SUM(LOWER(TRIM(t.payment_status))<>'tidak memenuhi syarat'),0) AS valid,COALESCE(SUM(LOWER(TRIM(t.payment_status))='tidak memenuhi syarat'),0) AS tms
  FROM tiktok_orders t JOIN sessions s ON s.id=t.session_id AND s.studio_id=t.studio_id AND s.cover_of IS NULL
- WHERE s.host_id=? AND t.order_date=?`,[hostId,date]);
+ WHERE COALESCE(t.actual_host_id,s.host_id)=? AND t.order_date=?`,[hostId,date]);
  return {date,sessions:n(sessions[0].sessions),minutes:Math.floor(n(sessions[0].duration)/60000),viewers:n(sessions[0].viewers),gmv:String(orders[0].gmv??'0'),valid:n(orders[0].valid),tms:n(orders[0].tms)};
 }
 export async function processImportDate(conn:PoolConnection,c:Config,now:number){

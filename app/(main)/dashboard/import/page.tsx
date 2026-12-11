@@ -1,5 +1,6 @@
 "use client";
 
+import { fmtActualSessionTime } from '@/lib/time';
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import {
@@ -33,6 +34,8 @@ interface PreviewSession {
   date: string;
   slotStart: number;
   slotEnd: number;
+  startedAt: number;
+  endedAt: number | null;
   status: string;
   verified: boolean;
   validOrders: number;
@@ -390,7 +393,7 @@ export default function ImportExcelPage() {
                     <thead className="border-y border-border bg-muted/50 text-xs font-semibold uppercase text-muted-foreground">
                       <tr>
                         <th className="px-6 py-3">Tanggal</th>
-                        <th className="px-6 py-3">Slot</th>
+                        <th className="px-6 py-3">Waktu aktual</th>
                         <th className="px-6 py-3">Host</th>
                         <th className="px-6 py-3 text-right">Order Valid</th>
                         <th className="px-6 py-3 text-right">TMS</th>
@@ -405,7 +408,7 @@ export default function ImportExcelPage() {
                         <tr key={s.sessionId} className="transition-colors hover:bg-muted/30">
                           <td className="px-6 py-3.5 font-mono text-muted-foreground">{s.date}</td>
                           <td className="px-6 py-3.5 font-mono text-muted-foreground">
-                            {formatSlot(s.slotStart)} - {formatSlot(s.slotEnd)}
+                            {fmtActualSessionTime(s)}
                           </td>
                           <td className="px-6 py-3.5 font-medium text-foreground">{s.hostName}</td>
                           <td className="px-6 py-3.5 text-right font-mono text-muted-foreground">{s.validOrders}</td>

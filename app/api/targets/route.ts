@@ -1,8 +1,10 @@
 import type { RowDataPacket } from 'mysql2/promise';
-import { query, execute } from '@/lib/db';
+import { query, inTransaction } from '@/lib/db';
 import { requireUser, requireAdmin, ok, fail, readJson } from '@/lib/http';
 import { isValidId, isValidMonth } from '@/lib/validate';
 import { writeAudit } from '@/lib/audit';
+import { withLiveMutation } from '@/lib/live-mutation';
+import { finalReportMonths } from '@/lib/report-lock';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -43,21 +45,24 @@ export async function PUT(req: Request) {
   if (!Number.isInteger(targetSessions) || targetSessions < 0 || targetSessions > 1000)
     return fail('Target sesi harus bilangan bulat 0-1000.', 400);
 
-  const host = await query<RowDataPacket>("SELECT id, name FROM hosts WHERE id = ? AND role = 'host' LIMIT 1", [hostId]);
-  if (!host.length) return fail('Host tidak ditemukan.', 404);
+  return withLiveMutation(() => inTransaction(async (connection) => {
+    if ((await finalReportMonths([month], connection)).length) return fail('Buka kembali laporan bulan ini sebelum mengubah target.', 409);
+    const [host] = await connection.execute<RowDataPacket[]>("SELECT id, name FROM hosts WHERE id = ? AND role = 'host' LIMIT 1", [hostId]);
+    if (!host.length) return fail('Host tidak ditemukan.', 404);
 
-  const before = await query<RowDataPacket>('SELECT * FROM host_targets WHERE host_id = ? AND month = ? LIMIT 1', [hostId, month]);
-  await execute(
-    `INSERT INTO host_targets (host_id, month, target_gmv, target_sessions, updated_at)
-     VALUES (?, ?, ?, ?, ?)
-     ON DUPLICATE KEY UPDATE target_gmv = VALUES(target_gmv), target_sessions = VALUES(target_sessions), updated_at = VALUES(updated_at)`,
-    [hostId, month, targetGmv, targetSessions, Date.now()],
-  );
-  await writeAudit({
-    actor: r.user, action: 'target.set', entityType: 'target', entityId: hostId,
-    summary: `Target ${host[0].name} ${month}`,
-    before: before.length ? { targetGmv: Number(before[0].target_gmv), targetSessions: Number(before[0].target_sessions) } : null,
-    after: { targetGmv, targetSessions },
-  });
-  return ok({ target: { hostId, month, targetGmv, targetSessions } });
+    const [before] = await connection.execute<RowDataPacket[]>('SELECT * FROM host_targets WHERE host_id = ? AND month = ? LIMIT 1', [hostId, month]);
+    await connection.execute(
+      `INSERT INTO host_targets (host_id, month, target_gmv, target_sessions, updated_at)
+       VALUES (?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE target_gmv = VALUES(target_gmv), target_sessions = VALUES(target_sessions), updated_at = VALUES(updated_at)`,
+      [hostId, month, targetGmv, targetSessions, Date.now()],
+    );
+    await writeAudit({
+      actor: r.user, action: 'target.set', entityType: 'target', entityId: hostId,
+      summary: `Target ${host[0].name} ${month}`,
+      before: before.length ? { targetGmv: Number(before[0].target_gmv), targetSessions: Number(before[0].target_sessions) } : null,
+      after: { month, targetGmv, targetSessions },
+    }, connection);
+    return ok({ target: { hostId, month, targetGmv, targetSessions } });
+  }));
 }

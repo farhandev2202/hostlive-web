@@ -2,6 +2,8 @@ import ExcelJS from 'exceljs';
 import {resolveReimport,type HistoricalOrder} from './order-mapping';
 import { financeKey,financeStatus,type FinanceOrder } from './finance-import';
 import JSZip from 'jszip';
+import { Writable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import type { RowDataPacket } from 'mysql2/promise';
 import { execute, query } from '@/lib/db';
 
@@ -46,6 +48,8 @@ export interface SessionCandidate {
 }
 
 export interface SessionImportPreview {
+  startedAt: number;
+  endedAt: number | null;
   sessionId: string;
   hostId: string;
   hostName: string;
@@ -303,17 +307,27 @@ function normalizeCellValue(v: ExcelJS.CellValue): unknown {
  * Bila bukan pola tersebut, buffer dikembalikan apa adanya agar error asli tetap muncul.
  */
 async function normalizeTiktokWorkbook(buffer: Buffer): Promise<Buffer> {
-  try {
-    const zip = await JSZip.loadAsync(buffer);
-    const entry = zip.file('xl/workbook.xml');
-    if (!entry) return buffer;
-    const xml = await entry.async('string');
-    if (!xml.includes('relationships:id=')) return buffer;
-    zip.file('xl/workbook.xml', xml.replace(/relationships:id=/g, 'r:id='));
-    return await zip.generateAsync({ type: 'nodebuffer' });
-  } catch {
-    return buffer; // biarkan exceljs melempar error aslinya
+  const zip = await JSZip.loadAsync(buffer);
+  const entries = Object.values(zip.files).filter((entry) => !entry.dir);
+  if (entries.length > 512) throw new Error('File Excel memiliki terlalu banyak entri.');
+
+  const maxExpandedBytes = 64 * 1024 * 1024;
+  let expandedBytes = 0;
+  for (const entry of entries) {
+    await pipeline(entry.nodeStream(), new Writable({
+      write(chunk: Buffer, _encoding, done) {
+        expandedBytes += chunk.length;
+        done(expandedBytes > maxExpandedBytes ? new Error('Isi file Excel melebihi 64 MB setelah dibuka.') : undefined);
+      },
+    }));
   }
+
+  const entry = zip.file('xl/workbook.xml');
+  if (!entry) return buffer;
+  const xml = await entry.async('string');
+  if (!xml.includes('relationships:id=')) return buffer;
+  zip.file('xl/workbook.xml', xml.replace(/relationships:id=/g, 'r:id='));
+  return zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
 }
 
 export async function parseTiktokExcelBuffer(buffer: Buffer, financeOnly = false): Promise<{
@@ -473,11 +487,18 @@ export async function analyzeImportForStudio(
   buffer: Buffer,
   allowOverwriteVerified = false,
 ): Promise<ImportParseResult> {
-  const parsed = await parseTiktokExcelBuffer(buffer,studioId==="finance-only");
+  const parsed = await parseTiktokExcelBuffer(buffer, studioId === 'finance-only');
+  return analyzeParsedImportForStudio(studioId, parsed, allowOverwriteVerified);
+}
+
+export async function analyzeParsedImportForStudio(
+  studioId: string,
+  parsed: Awaited<ReturnType<typeof parseTiktokExcelBuffer>>,
+  allowOverwriteVerified = false,
+): Promise<ImportParseResult> {
   if(studioId==="finance-only")return {stats:{totalRows:parsed.totalRows,financeRows:parsed.financeOrders.length,videoRows:parsed.financeOrders.filter(o=>o.source==="video").length,otherRows:parsed.financeOrders.filter(o=>o.source!=="video"&&o.source!=="live").length,liveRows:parsed.liveOrders.length,nonLiveRows:parsed.nonLiveRows,validLiveRows:parsed.liveOrders.filter(o=>o.isValid).length,invalidLiveRows:parsed.liveOrders.filter(o=>!o.isValid).length,matchedOrders:0,unmatchedOrders:0,preservedHistory:0},historyExamples:[],financeOrders:parsed.financeOrders,activeRunningInStudio:0,sessions:[],unmatchedBuckets:[],orders:[]};
   const dates = [...new Set(parsed.liveOrders.map((o) => o.orderDate))];
   const times=parsed.liveOrders.map(o=>o.orderAt);
-  await ensureTiktokOrdersTable();
   const previous=new Map<string,HistoricalOrder>();
   for(let i=0;i<parsed.liveOrders.length;i+=500){const ids=parsed.liveOrders.slice(i,i+500).map(o=>o.orderId);const rows=await query<RowDataPacket>('SELECT order_id,studio_id,session_id,order_date,order_at FROM tiktok_orders WHERE order_id IN ('+ids.map(()=>'?').join(',')+')',ids);for(const r of rows)previous.set(String(r.order_id),{studioId:String(r.studio_id),sessionId:r.session_id?String(r.session_id):null,orderDate:String(r.order_date),orderAt:Number(r.order_at)});}
   const historicalIds=[...new Set([...previous.values()].filter(r=>r.studioId===studioId&&r.sessionId).map(r=>r.sessionId!))];
@@ -548,6 +569,8 @@ export async function analyzeImportForStudio(
         date: matched.date,
         slotStart: matched.slotStart,
         slotEnd: matched.slotEnd,
+        startedAt: matched.startedAt,
+        endedAt: matched.endedAt,
         status: matched.status,
         verified: matched.verified,
         validOrders: 0,

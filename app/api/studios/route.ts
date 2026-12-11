@@ -5,7 +5,7 @@ import { loadStudios } from '@/lib/queries';
 import { parseStudioName } from '@/lib/validate';
 import { writeAudit } from '@/lib/audit';
 import {defaultStudioConfig,parseStudioConfig} from '@/lib/studio-config';
-import {ensureStudioConfig,validateAssignedHosts} from '@/lib/studio-config-db';
+import {validateAssignedHosts} from '@/lib/studio-config-db';
 import { normalizeDates, normalizeAllowed } from '@/lib/studio-helpers';
 import {attachDailyCalendar} from '@/lib/studio-adaptive-db';
 import {isValidMonth} from '@/lib/time';
@@ -45,7 +45,6 @@ export async function POST(req: Request) {
   const allowed = body.allowedHostIds === undefined ? null : normalizeAllowed(body.allowedHostIds);
   if (allowed === undefined) return fail('Daftar host diizinkan tidak valid.', 400);
 
-  await ensureStudioConfig();
   let config;try{config=parseStudioConfig(body.config??defaultStudioConfig(),open,close,allowed);await validateAssignedHosts(config);}catch(e){return fail(e instanceof Error?e.message:'Konfigurasi tidak valid.',400)}
   const dup = await query<RowDataPacket>('SELECT id FROM studios WHERE name = ? COLLATE utf8mb4_0900_ai_ci LIMIT 1', [name]);
   if (dup.length) return fail('Nama studio sudah dipakai.', 409);

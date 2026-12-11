@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import type { RowDataPacket } from 'mysql2/promise';
-import { query, execute, isDuplicateKey } from '@/lib/db';
+import { query, inTransaction, isDuplicateKey } from '@/lib/db';
 import { requireAdmin, ok, fail, readJson } from '@/lib/http';
 import {attachDailyOperations} from '@/lib/studio-adaptive-db';
 import {sessionWorkChoices,validChoiceSlot,choiceForRange} from '@/lib/session-work-plan';
@@ -111,46 +111,48 @@ export async function POST(req: Request) {
   const id = `sess_manual_${now}_${randomBytes(3).toString('hex')}`;
 
   try {
-    await execute(
-      `INSERT INTO sessions
-         (id, host_id, owner_uid, host_name, host_initials, studio_id, studio_name,
-          date, slot_start, slot_end, flexible_session, started_at, ended_at, viewers, gmv, commission,
-          closings, status, verified, note)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, 'selesai', ?, ?)`,
-      [
-        id,
-        host.id,
-        host.id,
-        host.name,
-        host.initials,
-        studio.id,
-        studio.name,
-        date,
-        slotStart,
-        slotEnd,
-        choice.duration===null?1:0,
-        startedAt,
-        endedAt,
-        viewers,
-        verified,
-        note,
-      ],
-    );
+    await inTransaction(async (connection) => {
+      await connection.execute(
+        `INSERT INTO sessions
+           (id, host_id, owner_uid, host_name, host_initials, studio_id, studio_name,
+            date, slot_start, slot_end, flexible_session, started_at, ended_at, viewers, gmv, commission,
+            closings, status, verified, note)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, 'selesai', ?, ?)`,
+        [
+          id,
+          host.id,
+          host.id,
+          host.name,
+          host.initials,
+          studio.id,
+          studio.name,
+          date,
+          slotStart,
+          slotEnd,
+          choice.duration===null?1:0,
+          startedAt,
+          endedAt,
+          viewers,
+          verified,
+          note,
+        ],
+      );
+
+      await writeAudit({
+        actor: admin,
+        action: 'session.manualCreate',
+        entityType: 'session',
+        entityId: id,
+        summary: `Input sesi manual: ${host.name} · ${date} ${body.startTime}-${body.endTime} (${studio.name})`,
+        after: { hostId, studioId, date, slotStart, slotEnd, workChoice:choice, viewers, verified, note },
+      }, connection);
+    });
   } catch (error) {
     if (isDuplicateKey(error)) {
       return fail('Slot sesi bertabrakan dengan data yang sudah ada.', 409);
     }
     throw error;
   }
-
-  await writeAudit({
-    actor: admin,
-    action: 'session.manualCreate',
-    entityType: 'session',
-    entityId: id,
-    summary: `Input sesi manual: ${host.name} · ${date} ${body.startTime}-${body.endTime} (${studio.name})`,
-    after: { hostId, studioId, date, slotStart, slotEnd, workChoice:choice, viewers, verified, note },
-  });
 
   return ok({ session: await loadSessionById(id) });
   });

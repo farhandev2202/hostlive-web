@@ -2,7 +2,6 @@ import type { RowDataPacket } from 'mysql2/promise';
 import { requireAdmin, ok, fail } from '@/lib/http';
 import { query } from '@/lib/db';
 import { isValidId } from '@/lib/validate';
-import { ensureTiktokOrdersTable } from '@/lib/tiktok-import';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -45,8 +44,6 @@ export async function GET(req: Request) {
   const studioId = studioIdRaw && isValidId(studioIdRaw) ? studioIdRaw : null;
   const hostIdRaw = url.searchParams.get('hostId') || '';
   const hostId = hostIdRaw && isValidId(hostIdRaw) ? hostIdRaw : null;
-
-  await ensureTiktokOrdersTable();
 
   try {
     if (mode === 'trend') {

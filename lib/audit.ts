@@ -1,5 +1,6 @@
 import { execute } from './db';
 import type { Host } from './types';
+import type { PoolConnection } from 'mysql2/promise';
 
 /**
  * Tulis audit log (PRD 7.11). Error ditelan dan dicatat ke console supaya
@@ -13,9 +14,10 @@ export async function writeAudit(opts: {
   summary: string;
   before?: unknown;
   after?: unknown;
-}): Promise<void> {
+}, connection?: PoolConnection): Promise<void> {
+  const write = connection ? connection.execute.bind(connection) : execute;
   try {
-    await execute(
+    await write(
       `INSERT INTO audit_log (at, actor_id, actor_name, action, entity_type, entity_id, summary, before_json, after_json)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
@@ -31,6 +33,7 @@ export async function writeAudit(opts: {
       ],
     );
   } catch (e) {
+    if (connection) throw e;
     console.error('[audit] gagal menulis audit', e);
   }
 }

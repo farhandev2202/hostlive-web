@@ -1,29 +1,21 @@
 import ExcelJS from 'exceljs';
 import type { RowDataPacket } from 'mysql2/promise';
 import { requireUser, ok, fail } from '@/lib/http';
-import { query } from '@/lib/db';
-import { loadHosts, loadSessionsByMonth } from '@/lib/queries';
+import { inTransaction } from '@/lib/db';
+import { loadMonthlyReportInputs, readMonthlyReportSnapshot } from '@/lib/monthly-report-inputs';
+import { mapSession } from '@/lib/mappers';
 import {
   aggregate,
   backupLeaderboard,
+  buildHostMonthlyReport,
   buildMonthlyReportCsv,
-  dailyAggregate,
   dailySeries,
   studioBreakdown,
 } from '@/lib/reports';
 import { isValidMonth } from '@/lib/validate';
-import { jakartaDate } from '@/lib/time';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
-
-const EXCLUDED_STATUS = 'tidak memenuhi syarat';
-
-function previousMonth(month: string): string {
-  const [y, m] = month.split('-').map(Number);
-  const d = new Date(Date.UTC(y, m - 2, 1));
-  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
-}
 
 function daysInMonth(month: string): number {
   const [y, m] = month.split('-').map(Number);
@@ -42,36 +34,6 @@ function weeklySeries(daily: Array<{ gmv: number; sessions: number; commission: 
   return buckets.filter((b) => b.gmv > 0 || b.sessions > 0);
 }
 
-async function loadProductStore(month: string) {
-  const [products, stores] = await Promise.all([
-    query<RowDataPacket>(
-      `SELECT t.product_name, t.store_name, COUNT(*) AS orders,
-              COALESCE(SUM(t.qty), 0) AS qty, COALESCE(SUM(t.gmv), 0) AS gmv,
-              COALESCE(SUM(t.commission), 0) AS commission,
-              COUNT(DISTINCT s.host_id) AS hosts
-       FROM tiktok_orders t
-       INNER JOIN sessions s ON s.id = t.session_id
-       WHERE s.date LIKE ? AND t.order_date LIKE ? AND LOWER(t.payment_status) <> ?
-       GROUP BY t.product_name, t.store_name
-       ORDER BY gmv DESC
-       LIMIT 300`,
-      [`${month}%`, `${month}%`, EXCLUDED_STATUS],
-    ),
-    query<RowDataPacket>(
-      `SELECT t.store_name, COUNT(*) AS orders, COALESCE(SUM(t.qty), 0) AS qty,
-              COALESCE(SUM(t.gmv), 0) AS gmv, COALESCE(SUM(t.commission), 0) AS commission,
-              COUNT(DISTINCT s.host_id) AS hosts
-       FROM tiktok_orders t
-       INNER JOIN sessions s ON s.id = t.session_id
-       WHERE s.date LIKE ? AND t.order_date LIKE ? AND LOWER(t.payment_status) <> ?
-       GROUP BY t.store_name
-       ORDER BY gmv DESC`,
-      [`${month}%`, `${month}%`, EXCLUDED_STATUS],
-    ),
-  ]);
-  return { products, stores };
-}
-
 export async function GET(req: Request) {
   const r = await requireUser();
   if (r.error) return r.error;
@@ -79,24 +41,48 @@ export async function GET(req: Request) {
   const month = url.searchParams.get('month') || '';
   if (!isValidMonth(month)) return fail('Bulan tidak valid.', 400);
   const format = url.searchParams.get('format');
+  if (r.user.role !== 'admin') {
+    if (format === 'csv' || format === 'xlsx') return fail('Akses ditolak.', 403);
+    const sessions = await inTransaction(async (connection) => {
+      const [statuses] = await connection.execute<RowDataPacket[]>(
+        'SELECT status, snapshot_json FROM month_report_status WHERE month = ?', [month],
+      );
+      const snapshot = readMonthlyReportSnapshot(statuses[0]);
+      if (snapshot) return snapshot.all;
+      const [rows] = await connection.execute<RowDataPacket[]>(
+        'SELECT * FROM sessions WHERE date LIKE ? ORDER BY started_at DESC', [month + '%'],
+      );
+      return rows.map(mapSession);
+    });
+    return ok(buildHostMonthlyReport(sessions, month, r.user.id));
+  }
 
-  const prevMonth = previousMonth(month);
-  const [all, previousAll, hosts, targets, statusRows] = await Promise.all([
-    loadSessionsByMonth(month),
-    loadSessionsByMonth(prevMonth),
-    loadHosts(),
-    query<RowDataPacket>('SELECT * FROM host_targets WHERE month = ?', [month]),
-    query<RowDataPacket>('SELECT * FROM month_report_status WHERE month = ? LIMIT 1', [month]),
-  ]);
+  const { report, statusRow } = await inTransaction(async (connection) => {
+    const [[statusRow]] = await connection.execute<RowDataPacket[]>('SELECT * FROM month_report_status WHERE month = ?', [month]);
+    const report = readMonthlyReportSnapshot(statusRow) ?? await loadMonthlyReportInputs(connection, month);
+    return { report, statusRow };
+  });
+  const { all, previousAll, hosts, targets, prevMonth, products, stores, quality } = report;
   const hostList = hosts.filter((h) => h.role === 'host');
 
+  const hostAggregate = (sessions: typeof all, period: string, id: string) => {
+    const totals = aggregate(sessions, undefined, undefined, id);
+    for (const row of report.performerTransfers ?? []) {
+      if (!String(row.date).startsWith(period)) continue;
+      const multiplier = row.performerId === id ? 1 : row.ownerId === id ? -1 : 0;
+      totals.gmv += multiplier * Number(row.gmv);
+      totals.commission += multiplier * Number(row.commission);
+      totals.closings += multiplier * Number(row.closings);
+    }
+    return totals;
+  };
   const perHost = hostList
-    .map((host) => ({ host, agg: aggregate(all, undefined, undefined, host.id) }))
+    .map((host) => ({ host, agg: hostAggregate(all, month, host.id) }))
     .sort((x, y) => y.agg.gmv - x.agg.gmv || x.host.name.localeCompare(y.host.name));
 
   const previousPerHost = hostList.map((host) => ({
     host,
-    agg: aggregate(previousAll, undefined, undefined, host.id),
+    agg: hostAggregate(previousAll, prevMonth, host.id),
   }));
 
   const totals = aggregate(all);
@@ -107,7 +93,6 @@ export async function GET(req: Request) {
   const targetSessions = targets.reduce((acc, t) => acc + Number(t.target_sessions || 0), 0);
 
   if (format === 'csv') {
-    if ((r.user.role !== 'admin')) return fail('Akses ditolak.', 403);
     const csv = buildMonthlyReportCsv(month, perHost);
     return new Response(csv, {
       headers: {
@@ -118,8 +103,6 @@ export async function GET(req: Request) {
   }
 
   if (format === 'xlsx') {
-    if ((r.user.role !== 'admin')) return fail('Akses ditolak.', 403);
-    const { products, stores } = await loadProductStore(month);
     const workbook = new ExcelJS.Workbook();
     workbook.creator = 'Hostlive';
     workbook.created = new Date();
@@ -222,20 +205,7 @@ export async function GET(req: Request) {
     });
   }
 
-  if ((r.user.role !== 'admin')) {
-    return ok({
-      month,
-      leaderboard: backupLeaderboard(all, month),
-      dailyTrend,
-      studioBreakdown: studioBreakdown(all, month),
-      mine: {
-        totals: aggregate(all, undefined, undefined, r.user.id),
-        daily: dailyAggregate(all, r.user.id, month),
-      },
-    });
-  }
-
-  const todayJakarta = jakartaDate();
+  const todayJakarta = report.asOf;
   const isCurrentMonth = todayJakarta.startsWith(month);
   const elapsedDays = isCurrentMonth ? Number(todayJakarta.slice(8, 10)) : daysInMonth(month);
   const totalDays = daysInMonth(month);
@@ -262,45 +232,6 @@ export async function GET(req: Request) {
       minutes: agg.minutes,
     }))
     .sort((a, b) => b.value - a.value);
-
-  const { products, stores } = await loadProductStore(month);
-
-  const [qualityRows, adjustmentRows] = await Promise.all([
-    query<RowDataPacket>(
-      `SELECT
-         SUM(CASE WHEN status = 'selesai' AND verified = 0 AND cover_of IS NULL THEN 1 ELSE 0 END) AS unverified,
-         SUM(CASE WHEN status = 'selesai' AND cover_of IS NULL AND (gmv IS NULL OR viewers IS NULL) THEN 1 ELSE 0 END) AS no_result
-       FROM sessions
-       WHERE date LIKE ?`,
-      [`${month}%`],
-    ),
-    query<RowDataPacket>(
-      `SELECT COUNT(*) AS c, COALESCE(SUM(gap_gmv), 0) AS gap
-       FROM order_adjustments
-       WHERE detected_month = ?`,
-      [month],
-    ),
-  ]);
-
-  const [unmatchedRow] = await Promise.all([
-    query<RowDataPacket>(
-      `SELECT COUNT(*) AS c, COALESCE(SUM(gmv), 0) AS gmv
-       FROM tiktok_orders
-       WHERE session_id IS NULL AND order_date LIKE ? AND LOWER(payment_status) <> ?`,
-      [`${month}%`, EXCLUDED_STATUS],
-    ),
-  ]).then((res) => res[0]);
-
-  const quality = {
-    unverifiedSessions: Number(qualityRows[0]?.unverified || 0),
-    sessionsWithoutResult: Number(qualityRows[0]?.no_result || 0),
-    unmatchedOrders: Number(unmatchedRow?.c || 0),
-    unmatchedGmv: Number(unmatchedRow?.gmv || 0),
-    adjustments: Number(adjustmentRows[0]?.c || 0),
-    adjustmentsGap: Number(adjustmentRows[0]?.gap || 0),
-  };
-
-  const statusRow = statusRows[0];
 
   return ok({
     month,

@@ -37,7 +37,6 @@ function HostAttribution({o}:{o:Order}) {
 }
 function SessionTime({o}:{o:Order}) {
   return <div className="space-y-1 text-xs"><p className="font-mono">{fmtDate(o.orderDate)} · {clock(o.orderAt)} WIB</p>
-    {o.source==='live'&&<p className="text-muted-foreground">Slot order: {hhmm(o.slotStart)}–{hhmm(o.slotStart+60)}</p>}
     {o.sessionStart!==null&&o.sessionEnd!==null&&<p className="text-muted-foreground">Slot sesi: {o.sessionDate?fmtDate(o.sessionDate):''} {hhmm(o.sessionStart)}–{hhmm(o.sessionEnd)}</p>}
     {o.actualStart!==null&&<p className="text-muted-foreground">Aktual sesi: {stamp(o.actualStart)} – {o.actualEnd===null?'belum berakhir':stamp(o.actualEnd)}</p>}
   </div>;

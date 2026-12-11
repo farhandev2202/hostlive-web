@@ -1,3 +1,5 @@
+import {campaignSlots} from './campaign';
+import {describeWorkRevision,workSelectionKey} from './studio-work-options';
 import {buildStudioPlan,defaultStudioConfig,type StudioRules} from './studio-config';
 import {occupiedSlotEnd,type OccupiedSession,type DailyOperation} from './studio-adaptive';
 import {campaignDay,type WorkOption,type WorkRules} from './studio-work-options';
@@ -7,6 +9,20 @@ export type BoardStudio=StudioRules&{active?:boolean;dailyOperations?:DailyOpera
 export function studioOnDate(studio:BoardStudio,date:string):StudioRules{
  return {...studio,dailyOperation:studio.dailyOperations?.find(o=>o.date===date)??(studio.dailyOperation?.date===date?studio.dailyOperation:undefined)};
 }
+export function studioScheduleName(studio:BoardStudio,date:string,minute:number){
+ const s=studioOnDate(studio,date);
+ const campaign=s.campaigns?.find(c=>campaignSlots([c],date).includes(Math.floor(minute/60)*60));
+ if(campaign)return campaign.name;
+ if(s.dates24h.includes(date))return '24 jam';
+ const revision=s.dailyOperation?.revisions.findLast(r=>r.effective<=minute);
+ return revision?describeWorkRevision(revision):'Reguler';
+}
+
+export function studioScheduleKey(studio:StudioRules,date:string){
+ if(studio.dailyOperation?.enabled&&studio.workRules)return workSelectionKey(studio.dailyOperation);
+ return JSON.stringify([date,buildStudioPlan(studio,date),studio.campaigns??[],studio.dates24h.includes(date)]);
+}
+
 export function sessionWorkChoices(studio:BoardStudio,date:string):SessionWorkChoice[]{
  const s=studioOnDate(studio,date);
  const plan=buildStudioPlan(s,date),config=s.config??defaultStudioConfig();
@@ -17,7 +33,7 @@ export function sessionWorkChoices(studio:BoardStudio,date:string):SessionWorkCh
   if(!choices.some(o=>o.key===key))choices.push({key,name,open,close,duration});
  }
  if(campaignDay(s,date)){
-  if(plan.length)add(s.dates24h.includes(date)?'24 jam':'Campaign',plan[0].start,Math.max(...plan.map(p=>p.end)),config.duration,'campaign');
+  if(plan.length)add(studioScheduleName(s,date,campaignSlots(s.campaigns??[],date)[0]??0),plan[0].start,Math.max(...plan.map(p=>p.end)),config.duration,'campaign');
   return choices;
  }
  const addOption=(o:WorkOption)=>add(o.name,o.open,o.close,o.duration,o.id);

@@ -1,52 +1,39 @@
+import { ImportUploadError, readImportUpload } from '@/lib/import-upload';
 import type { RowDataPacket } from 'mysql2/promise';
 import { requireAdmin, ok, fail } from '@/lib/http';
 import { getPool } from '@/lib/db';
-import { ensureFinanceTables,upsertFinanceOrders } from '@/lib/finance-import';
+import { upsertFinanceOrders } from '@/lib/finance-import';
 import { loadStudio } from '@/lib/queries';
 import { jakartaMonth } from '@/lib/time';
 import { isValidId } from '@/lib/validate';
 import { backupBeforeImport } from '@/lib/backup-engine';
-import {withLiveMutation} from '@/lib/live-mutation';
+import { withLiveMutation } from '@/lib/live-mutation';
+import { finalReportMonths } from '@/lib/report-lock';
 import { writeAudit } from '@/lib/audit';
 import { queueImportDates } from '@/lib/telegram-db';
-import { analyzeImportForStudio, ensureTiktokOrdersTable } from '@/lib/tiktok-import';
+import { analyzeParsedImportForStudio, parseTiktokExcelBuffer } from '@/lib/tiktok-import';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
-
-/** Batas upload: 5 MB — cukup untuk file ekspor TikTok bulanan. */
-const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 
 export async function POST(req: Request) {
   const r = await requireAdmin();
   if (r.error) return r.error;
 
   try {
-    const form = await req.formData();
-    const studioId = String(form.get('studioId') ?? '').trim();
-    const allowOverwriteVerified = form.get('allowOverwriteVerified') === 'true';
-    const file = form.get('file');
+    const { studioId, allowOverwriteVerified, file } = await readImportUpload(req);
 
     const financeOnly=studioId==="finance-only";
     if (!financeOnly&&!isValidId(studioId)) return fail('Studio tidak valid.', 400);
     const studio = financeOnly?{id:studioId,name:"Keuangan saja"}:await loadStudio(studioId);
     if (!studio) return fail('Studio tidak ditemukan.', 404);
 
-    if (!(file instanceof File)) return fail('File Excel (.xlsx) wajib diunggah.', 400);
-    if (!file.name.toLowerCase().endsWith('.xlsx')) {
-      return fail('Format file harus .xlsx.', 400);
-    }
-    if (file.size > MAX_UPLOAD_BYTES) {
-      return fail('Ukuran file maksimal 5 MB.', 413);
-    }
-
     const buffer = Buffer.from(await file.arrayBuffer());
-    return await withLiveMutation(async()=>{
-    const analysis = await analyzeImportForStudio(studioId, buffer, allowOverwriteVerified);
+    const parsed = await parseTiktokExcelBuffer(buffer, financeOnly);
+    return await withLiveMutation(async () => {
+    const analysis = await analyzeParsedImportForStudio(studioId, parsed, allowOverwriteVerified);
     if(analysis.sessions.some(s=>s.skippedVerified))return fail("Import menyentuh sesi terverifikasi. Periksa preview dan izinkan koreksi secara eksplisit.",409);
 
-    await ensureTiktokOrdersTable();
-    await ensureFinanceTables();
     await backupBeforeImport();
 
     const now = Date.now();
@@ -59,9 +46,22 @@ export async function POST(req: Request) {
 
     try {
       await conn.beginTransaction();
-      if(!financeOnly){const [st]=await conn.query<RowDataPacket[]>("SELECT id FROM studios WHERE id=? FOR UPDATE",[studioId]);if(!st.length)throw Error("Studio tidak ditemukan.");
-      const months=[...new Set([...analysis.orders.map(o=>o.orderDate.slice(0,7)),...analysis.sessions.map(s=>s.date.slice(0,7))])];
-      if(months.length){const [locked]=await conn.query<RowDataPacket[]>("SELECT month FROM month_report_status WHERE status='final' AND month IN ("+months.map(()=>"?").join(",")+") FOR UPDATE",months);if(locked.length)throw Error("Import operasional diblokir: laporan bulan "+locked.map(x=>x.month).join(", ")+" telah final.");}}
+      if (!financeOnly) {
+        const [studios] = await conn.execute<RowDataPacket[]>('SELECT id FROM studios WHERE id = ? FOR UPDATE', [studioId]);
+        if (!studios.length) {
+          await conn.rollback();
+          return fail('Studio tidak ditemukan.', 404);
+        }
+        const months = [
+          ...analysis.orders.map((order) => order.orderDate.slice(0, 7)),
+          ...analysis.sessions.map((session) => session.date.slice(0, 7)),
+        ];
+        const locked = await finalReportMonths(months, conn);
+        if (locked.length) {
+          await conn.rollback();
+          return fail(`Impor operasional diblokir. Laporan bulan ${locked.join(', ')} telah final.`, 409);
+        }
+      }
 
       // Preload existing orders untuk mendeteksi perubahan status/gap lintas bulan
       const orderIds = analysis.orders.map((o) => o.orderId);
@@ -173,11 +173,16 @@ export async function POST(req: Request) {
           }
         }
 
+      }
+
+      for (let i = 0; i < analysis.orders.length; i += 250) {
+        const batch = analysis.orders.slice(i, i + 250);
+        const placeholders = batch.map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').join(', ');
         await conn.execute(
           `INSERT INTO tiktok_orders
             (order_id, studio_id, session_id, order_at, order_date, slot_start, store_name, product_name,
              payment_status, raw_gmv, gmv, commission, commission_source, qty, returned_qty, imported_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           VALUES ${placeholders}
            ON DUPLICATE KEY UPDATE
              session_id = VALUES(session_id),
              order_at = VALUES(order_at),
@@ -193,24 +198,33 @@ export async function POST(req: Request) {
              qty = VALUES(qty),
              returned_qty = VALUES(returned_qty),
              imported_at = VALUES(imported_at)`,
-          [
-            o.orderId,
-            studioId,
-            o.sessionId,
-            o.orderAt,
-            o.orderDate,
-            o.slotStart,
-            o.storeName,
-            o.productName,
-            o.paymentStatus,
-            o.rawGmv,
-            o.gmv,
-            o.commission,
-            o.commissionSource,
-            o.qty,
-            o.returnedQty,
-            now,
-          ],
+          batch.flatMap((order) => [
+            order.orderId, studioId, order.sessionId, order.orderAt, order.orderDate, order.slotStart,
+            order.storeName, order.productName, order.paymentStatus, order.rawGmv, order.gmv,
+            order.commission, order.commissionSource, order.qty, order.returnedQty, now,
+          ]),
+        );
+      }
+
+      // Credit only newly attributed orders. Existing linked orders keep their history.
+      const attributed = analysis.orders.filter(order => order.sessionId && !existingMap.get(order.orderId)?.sessionId);
+      for (let i = 0; i < attributed.length; i += 250) {
+        const ids = attributed.slice(i, i + 250).map(order => order.orderId);
+        await conn.execute(
+          `UPDATE tiktok_orders t JOIN sessions s ON s.id = t.session_id
+           SET t.actual_session_id = COALESCE((
+             SELECT CASE WHEN COUNT(*) = 1 THEN MIN(b.id) END
+             FROM sessions b WHERE b.cover_of = s.id AND b.studio_id = s.studio_id
+               AND b.status = 'selesai' AND b.started_at <= t.order_at AND t.order_at < b.ended_at
+           ), s.id)
+           WHERE t.order_id IN (${ids.map(() => '?').join(',')}) AND t.actual_session_id IS NULL
+             AND s.started_at <= t.order_at AND t.order_at < s.ended_at`,
+          ids,
+        );
+        await conn.execute(
+          `UPDATE tiktok_orders t JOIN sessions p ON p.id=t.actual_session_id AND p.studio_id=t.studio_id
+           SET t.actual_host_id=p.host_id WHERE t.order_id IN (${ids.map(() => '?').join(',')})`,
+          ids,
         );
       }
 
@@ -253,6 +267,22 @@ export async function POST(req: Request) {
       }
 
       if(!financeOnly)await queueImportDates(conn,analysis.orders.map(o=>o.orderDate),now);
+      await writeAudit({
+        actor: r.user,
+        action: 'session.excelImport',
+        entityType: 'studio',
+        entityId: studioId,
+        summary: `Import Excel TikTok (${studio.name}): ${updatedSessions} sesi diperbarui, ${analysis.stats.matchedOrders} order cocok${skippedLiveCount ? `, ${skippedLiveCount} sesi live dilewati` : ''}${recordedAdjustments ? `, ${recordedAdjustments} gap lintas bulan` : ''}`,
+        after: {
+          fileName: file.name,
+          stats: analysis.stats,
+          historyExamples:analysis.historyExamples,
+          updatedSessions,
+          skippedVerifiedCount,
+          skippedLiveCount,
+          recordedAdjustments,
+        },
+      }, conn);
       await conn.commit();
     } catch (txErr) {
       await conn.rollback();
@@ -261,22 +291,7 @@ export async function POST(req: Request) {
       conn.release();
     }
 
-    await writeAudit({
-      actor: r.user,
-      action: 'session.excelImport',
-      entityType: 'studio',
-      entityId: studioId,
-      summary: `Import Excel TikTok (${studio.name}): ${updatedSessions} sesi diperbarui, ${analysis.stats.matchedOrders} order cocok${skippedLiveCount ? `, ${skippedLiveCount} sesi live dilewati` : ''}${recordedAdjustments ? `, ${recordedAdjustments} gap lintas bulan` : ''}`,
-      after: {
-        fileName: file.name,
-        stats: analysis.stats,
-        historyExamples:analysis.historyExamples,
-        updatedSessions,
-        skippedVerifiedCount,
-        skippedLiveCount,
-        recordedAdjustments,
-      },
-    });
+
 
     return ok({
       updatedSessions,
@@ -287,6 +302,11 @@ export async function POST(req: Request) {
     });
     });
   } catch (err) {
+    if (err instanceof ImportUploadError) return fail(err.message, err.status);
+    if (typeof err === 'object' && err !== null && 'code' in err) {
+      console.error('TikTok import failed:', err.code);
+      return fail('Layanan impor tidak dapat memproses file saat ini.', 500);
+    }
     const msg = err instanceof Error ? err.message : 'Gagal memproses import Excel.';
     return fail(msg, 400);
   }

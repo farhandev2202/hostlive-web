@@ -3,7 +3,6 @@ import { requireUser, ok, fail } from '@/lib/http';
 import { query } from '@/lib/db';
 import { jakartaMonth, isValidMonth } from '@/lib/time';
 import { isValidId } from '@/lib/validate';
-import { ensureTiktokOrdersTable } from '@/lib/tiktok-import';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -79,7 +78,6 @@ export async function GET(req: Request) {
     (r.user.role === 'admin') && reqHostId && isValidId(reqHostId) ? reqHostId : r.user.id;
 
   try {
-    await ensureTiktokOrdersTable();
     const rows = await query<RowDataPacket>(
       `SELECT
          t.order_id, t.order_at, t.order_date, t.slot_start,
@@ -88,7 +86,7 @@ export async function GET(req: Request) {
          s.studio_name
        FROM tiktok_orders t
        INNER JOIN sessions s ON s.id = t.session_id
-       WHERE s.host_id = ? AND t.order_date LIKE ?
+       WHERE COALESCE(t.actual_host_id, s.host_id) = ? AND t.order_date LIKE ?
        ORDER BY t.order_at DESC
        LIMIT 500`,
       [targetHostId, `${month}%`],

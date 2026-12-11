@@ -6,7 +6,7 @@ import { Home, ChevronRight, CheckCircle2, AlertCircle, X, Plus } from 'lucide-r
 import { useAuth } from '@/components/providers/AuthProvider';
 import { useMonth } from '@/components/providers/MonthProvider';
 import { verifySessions, adminUpdateSession, createManualSession, getHosts, getStudios } from '@/lib/api-service';
-import { jakartaDate, jakartaMonth, hhmm } from '@/lib/time';
+import { fmtActualSessionTime, jakartaDate, jakartaMonth, hhmm } from '@/lib/time';
 import { parseCount } from '@/lib/validate';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useSessions } from '@/features/sessions/hooks/useSessions';
@@ -372,7 +372,7 @@ export default function SessionsPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs" role="dialog" aria-modal="true">
           <Card className="w-full max-w-lg shadow-2xl">
             <CardHeader className="flex flex-row items-center justify-between border-b border-border pb-4">
-              <div><CardTitle>Koreksi Hasil Sesi</CardTitle><p className="mt-1 text-xs text-muted-foreground">{editTarget.hostName} / {editTarget.studioName} / {editTarget.date} / {hhmm(editTarget.slotStart)} - {hhmm(editTarget.slotEnd)}</p></div>
+              <div><CardTitle>Koreksi Hasil Sesi</CardTitle><p className="mt-1 text-xs text-muted-foreground">{editTarget.hostName} / {editTarget.studioName} / {fmtActualSessionTime(editTarget)}</p></div>
               <button
                 type="button"
                 onClick={() => setEditTarget(null)}

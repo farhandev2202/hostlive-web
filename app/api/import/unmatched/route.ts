@@ -49,7 +49,7 @@ export async function GET(req: Request) {
     }
 
     const sessionRows = await query<RowDataPacket>(
-      `SELECT id, host_name, studio_id, studio_name, date, slot_start, slot_end, status, verified
+      `SELECT id, host_name, studio_id, studio_name, date, slot_start, slot_end, started_at, ended_at, status, verified
        FROM sessions
        WHERE cover_of IS NULL AND date LIKE ?${sessionStudioClause}
        ORDER BY date DESC, slot_start DESC`,
@@ -82,6 +82,8 @@ export async function GET(req: Request) {
         date: String(s.date),
         slotStart: Number(s.slot_start),
         slotEnd: Number(s.slot_end),
+        startedAt: Number(s.started_at),
+        endedAt: s.ended_at == null ? null : Number(s.ended_at),
         status: String(s.status),
         verified: Boolean(s.verified),
       })),
