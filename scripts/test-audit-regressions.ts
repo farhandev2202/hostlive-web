@@ -146,6 +146,51 @@ async function main() {
     assert.equal(revised.slotEnd-revised.slotStart,1440);
     assert.equal(revised.endedAt,manualSession.endedAt);
 
+    const furniture = await json('/api/sessions/manual','POST',{
+      hostId:'host-test',studioId:'studio-test',date:'2026-12-04',startTime:'08:00',endTime:'17:00',duration:1440,viewers:0,
+    });
+    assert.equal(furniture.status,200,await furniture.clone().text());
+    const furnitureSession=(await furniture.json()).session;
+    const furniturePath='/api/admin/session-correction/'+furnitureSession.id;
+    const correctionToEvening={
+      hostId:'host-test',studioId:'studio-test',duration:1440,
+      startedAt:Date.parse('2026-12-04T14:00:00+07:00'),
+      endedAt:Date.parse('2026-12-04T22:00:00+07:00'),
+      reason:'Koreksi waktu live aktual',
+    };
+    const previewEvening=await json(furniturePath,'POST',{...correctionToEvening,action:'preview'});
+    assert.equal(previewEvening.status,200,await previewEvening.clone().text());
+    const evening=await previewEvening.json();
+    assert.equal(evening.preview.after.startedAt,correctionToEvening.startedAt);
+    assert.equal(evening.preview.after.endedAt,correctionToEvening.endedAt);
+    const saveEvening=await json(furniturePath,'POST',{...correctionToEvening,action:'apply',key:evening.key});
+    assert.equal(saveEvening.status,200,await saveEvening.clone().text());
+    const reread=await send('/api/sessions?scope=all&month=2026-12');
+    assert.equal(reread.status,200,await reread.clone().text());
+    const saved=(await reread.json()).sessions.find((session:{id:string})=>session.id===furnitureSession.id);
+    assert.equal(saved?.startedAt,correctionToEvening.startedAt);
+    assert.equal(saved?.endedAt,correctionToEvening.endedAt);
+    console.log('PASS: 08:00?17:00 corrected to 14:00?22:00 and persisted after a fresh HTTP read.');
+
+    const adjacent=await json('/api/sessions/manual','POST',{
+      hostId:'host-test',studioId:'studio-test',date:'2026-12-04',startTime:'22:00',endTime:'23:00',duration:60,viewers:0,
+    });
+    assert.equal(adjacent.status,200,await adjacent.clone().text());
+    const overlapping=await json(furniturePath,'POST',{
+      ...correctionToEvening,action:'preview',endedAt:Date.parse('2026-12-04T22:30:00+07:00'),
+    });
+    assert.equal(overlapping.status,409,await overlapping.clone().text());
+    assert.match((await overlapping.json()).err,/bertabrakan/);
+    const stale=await json(furniturePath,'POST',{
+      ...correctionToEvening,action:'apply',endedAt:Date.parse('2026-12-04T21:45:00+07:00'),key:evening.key,
+    });
+    assert.equal(stale.status,409,await stale.clone().text());
+    const afterRejections=await send('/api/sessions?scope=all&month=2026-12');
+    const unchanged=(await afterRejections.json()).sessions.find((session:{id:string})=>session.id===furnitureSession.id);
+    assert.equal(unchanged?.startedAt,correctionToEvening.startedAt);
+    assert.equal(unchanged?.endedAt,correctionToEvening.endedAt);
+    console.log('PASS: an overlapping edit and stale preview are rejected without changing saved times.');
+
     const filename = 'orders.xlsx';
     const workbook = new ExcelJS.Workbook();
     const sheet = workbook.addWorksheet('Export');
@@ -252,6 +297,36 @@ async function main() {
     assert.equal(creditedReport.totals.gmv, 2000);
     assert.equal(creditedReport.perHost.find((row: {host:{id:string}}) => row.host.id === 'host-backup').agg.gmv, 500);
     assert.equal(creditedReport.perHost.find((row: {host:{id:string}}) => row.host.id === 'host-test').agg.gmv, 1500);
+
+    const deleteBody={confirm:true,reason:'Sesi uji duplikat',expectedStartedAt:saved.startedAt,expectedEndedAt:saved.endedAt,expectedHostId:saved.hostId,expectedStudioId:saved.studioId};
+    assert.equal((await json(furniturePath,'DELETE',{...deleteBody,confirm:false})).status,400);
+    assert.equal((await json(furniturePath,'DELETE',{...deleteBody,expectedStartedAt:0})).status,409);
+    assert.equal((await json(furniturePath,'DELETE',deleteBody,hostToken)).status,403);
+    await control.execute(
+      `INSERT INTO tiktok_orders (order_id,studio_id,session_id,actual_session_id,actual_host_id,order_at,order_date,
+       slot_start,product_name,payment_status,gmv,imported_at)
+       VALUES ('delete-order','studio-test',?,?,'host-test',?,'2026-12-04',840,'Test Product','Sudah dibayar',100,?)`,
+      [saved.id,saved.id,saved.startedAt,now],
+    );
+    await control.query("INSERT INTO month_report_status (month,status,updated_at) VALUES ('2026-12','final',1)");
+    assert.equal((await json(furniturePath,'DELETE',deleteBody)).status,409);
+    await control.query("UPDATE month_report_status SET status='draft' WHERE month='2026-12'");
+    const deleted=await json(furniturePath,'DELETE',deleteBody);
+    assert.equal(deleted.status,200,await deleted.clone().text());
+    assert.equal((await deleted.json()).releasedOrders,1);
+    const [[retainedOrder]]=await control.query<RowDataPacket[]>(
+      "SELECT session_id,actual_session_id,actual_host_id,gmv FROM tiktok_orders WHERE order_id='delete-order'",
+    );
+    assert.equal(retainedOrder.session_id,null);
+    assert.equal(retainedOrder.actual_session_id,null);
+    assert.equal(retainedOrder.actual_host_id,null);
+    assert.equal(Number(retainedOrder.gmv),100);
+    const [[deleteAudit]]=await control.execute<RowDataPacket[]>(
+      "SELECT COUNT(*) AS count FROM audit_log WHERE action='session.delete' AND entity_id=?",[saved.id],
+    );
+    assert.equal(Number(deleteAudit.count),1);
+    assert.equal((await json(furniturePath,'DELETE',deleteBody)).status,404);
+    console.log('PASS: admin deletion preserves the order and audit, and rejects stale, unconfirmed, Host, and finalized requests.');
 
     const startBody = { action: 'start', studioId: 'studio-test', duration: 1440 };
     const starts = await Promise.all([adminToken, hostToken].map(token => json('/api/sessions', 'POST', startBody, token)));

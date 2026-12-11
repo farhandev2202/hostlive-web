@@ -10,10 +10,10 @@ import {actualInput,parseActualInput,liveDurationSlot} from '@/lib/session-corre
 import type {Session} from '@/features/sessions/types';
 type WindowInfo={slotStart:number;slotEnd:number;startedAt:number;endedAt:number|null};
 type Preview={before:WindowInfo&{hostName:string;studioName:string;gmv:number|null;commission:number|null;closings:number|null;verified:boolean};after:WindowInfo&{hostName:string;studioName:string;gmv:string|null;commission:string|null;closings:number|null};linked:number;added:number;unlinked:number;preservedOther:number};
-type Props={session:Session;hosts:{id:string;name:string}[];studios:{id:string;name:string;active?:boolean;workChoicesByDate?:Record<string,WorkChoice[]>}[];onClose:()=>void;onSaved:(session:Session)=>void|Promise<void>;onResultEdit:()=>void};
+type Props={session:Session;hosts:{id:string;name:string}[];studios:{id:string;name:string;active?:boolean;workChoicesByDate?:Record<string,WorkChoice[]>}[];onClose:()=>void;onSaved:(session:Session)=>void|Promise<void>;onResultEdit:()=>void;onDeleted:(releasedOrders:number)=>void|Promise<void>};
 const money=(v:number|string|null)=>v===null?'Belum tersedia':'Rp '+BigInt(v).toLocaleString('id-ID');
 const selectClass='h-10 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:ring-2 focus-visible:ring-ring';
-export function SessionCorrectionDialog({session:s,hosts,studios,onClose,onSaved,onResultEdit}:Props){
+export function SessionCorrectionDialog({session:s,hosts,studios,onClose,onSaved,onResultEdit,onDeleted}:Props){
  const [form,setForm]=useState({hostId:s.hostId,studioId:s.studioId,startedAt:actualInput(s.startedAt),endedAt:actualInput(s.endedAt??s.startedAt),reason:'',duration:s.flexible?'1440':'60'});
  const [review,setReview]=useState<{preview:Preview;key:string}|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  const pending=useRef(false);
@@ -45,8 +45,30 @@ export function SessionCorrectionDialog({session:s,hosts,studios,onClose,onSaved
    if(apply){if(!res.session){setError('Respons simpan tidak lengkap. Muat ulang.');return}await onSaved(res.session);onClose()}else setReview({preview:res.preview,key:res.key});
   }catch{setError('Gagal memproses koreksi. Periksa koneksi dan muat ulang jika diperlukan.');setReview(null)}finally{pending.current=false;setBusy(false)}
  }
+ const [deleting,setDeleting]=useState(false),[deleteReason,setDeleteReason]=useState('');
+ async function removeSession(){
+  if(pending.current)return;
+  const reason=deleteReason.trim();
+  if(reason.length<5||reason.length>300){setError('Isi alasan penghapusan 5?300 karakter.');return}
+  setError('');setBusy(true);pending.current=true;
+  try{
+   const res=await fetchApi<{releasedOrders:number}>('/api/admin/session-correction/'+encodeURIComponent(s.id),{
+    method:'DELETE',body:JSON.stringify({confirm:true,reason,expectedStartedAt:s.startedAt,expectedEndedAt:s.endedAt,expectedHostId:s.hostId,expectedStudioId:s.studioId}),
+   });
+   if(!res.ok){setError(res.err);return}
+   await onDeleted(res.releasedOrders);
+  }catch{setError('Gagal memeriksa hasil penghapusan. Muat ulang sebelum mencoba lagi.')}
+  finally{setBusy(false);pending.current=false}
+ }
+ if(deleting)return <StudioDialog title="Hapus sesi live?" description={s.hostName+' ? '+s.studioName+' ? '+fmtDate(s.date)} busy={busy} onClose={()=>{setDeleting(false);setError('')}} footer={<><Button type="button" variant="outline" disabled={busy} onClick={()=>{setDeleting(false);setError('')}}>Kembali</Button><Button type="submit" form="delete-session-form" variant="destructive" disabled={busy}>{busy?'Menghapus...':'Hapus sesi'}</Button></>}>
+  <form id="delete-session-form" className="space-y-3" onSubmit={e=>{e.preventDefault();void removeSession()}}>
+   <p className="text-sm">Sesi akan dihapus. Order Excel yang terkait akan dilepas ke daftar Pesanan luar jam untuk ditinjau.</p>
+   {error&&<p role="alert" className="text-sm text-destructive">{error}</p>}
+   <Input label="Alasan penghapusan" value={deleteReason} onChange={e=>setDeleteReason(e.target.value)} required minLength={5} maxLength={300} disabled={busy}/>
+  </form>
+ </StudioDialog>;
  const p=review?.preview;
- return <StudioDialog title="Edit sesi live" description={s.hostName+' · '+s.studioName+' · '+fmtDate(s.date)} busy={busy} onClose={onClose} wide footer={<><Button variant="outline" type="button" disabled={busy} onClick={onClose}>Batal</Button><Button type="button" variant="outline" disabled={busy} onClick={onResultEdit}>Koreksi viewers / catatan</Button><Button type="submit" form="session-correction-form" disabled={busy}>{busy?'Memproses...':hostOnly?'Simpan host':review?'Simpan koreksi':'Periksa dampak'}</Button></>}>
+ return <StudioDialog title="Edit sesi live" description={s.hostName+' · '+s.studioName+' · '+fmtDate(s.date)} busy={busy} onClose={onClose} wide footer={<><Button variant="outline" className="text-destructive" type="button" disabled={busy} onClick={()=>{setDeleting(true);setError('')}}>Hapus sesi</Button><Button variant="outline" type="button" disabled={busy} onClick={onClose}>Batal</Button><Button type="button" variant="outline" disabled={busy} onClick={onResultEdit}>Koreksi viewers / catatan</Button><Button type="submit" form="session-correction-form" disabled={busy}>{busy?'Memproses...':hostOnly?'Simpan host':review?'Simpan koreksi':'Periksa dampak'}</Button></>}>
   <form id="session-correction-form" onSubmit={e=>{e.preventDefault();void submit(!!review)}} className="space-y-4">
    {error&&<p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
    <div className="space-y-3">

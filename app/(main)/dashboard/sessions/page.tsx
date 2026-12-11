@@ -359,7 +359,7 @@ export default function SessionsPage() {
         </CardContent>
       </Card>
 
-      {correctionTarget&&<SessionCorrectionDialog key={correctionTarget.id} session={correctionTarget} hosts={hosts} studios={studios} onClose={()=>setCorrectionTarget(null)} onSaved={async(updated)=>{replaceSession(updated);setSuccess("Sesi berhasil disimpan: "+updated.hostName+" · "+hhmm(updated.slotStart)+"–"+hhmm(updated.slotEnd));setSelectedIds(new Set());await refetch()}} onResultEdit={()=>{openEdit(correctionTarget);setCorrectionTarget(null)}}/>}
+      {correctionTarget&&<SessionCorrectionDialog key={correctionTarget.id} session={correctionTarget} hosts={hosts} studios={studios} onClose={()=>setCorrectionTarget(null)} onSaved={async(updated)=>{replaceSession(updated);setSuccess("Sesi berhasil disimpan: "+updated.hostName+" · "+hhmm(updated.slotStart)+"–"+hhmm(updated.slotEnd));setSelectedIds(new Set());await refetch()}} onDeleted={async count=>{setCorrectionTarget(null);setSelectedIds(new Set());setSuccess(count?"Sesi dihapus. "+count+" order masuk Pesanan luar jam.":"Sesi berhasil dihapus.");await refetch()}} onResultEdit={()=>{openEdit(correctionTarget);setCorrectionTarget(null)}}/>}
       {editTarget && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs" role="dialog" aria-modal="true">
           <Card className="w-full max-w-lg shadow-2xl">
