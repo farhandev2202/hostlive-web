@@ -26,7 +26,7 @@ assert.equal(tabs.flatMap(tab => tab.links).length, sales.links.length);
 assert.equal(activeAdminLink('/dashboard/finance')?.section.id, 'finance');
 assert.equal(activeAdminLink('/dashboard/finance/profit-loss')?.link.label, 'Laba Rugi');
 assert.equal(activeAdminLink('/dashboard/finance/expenses')?.link.label, 'Biaya Operasional');
-assert.deepEqual(sectionTabs(adminSections.find(s=>s.id==='finance')!).map(t=>t.label), ['Komisi & saldo','Laba Rugi','Biaya Operasional','Buku Kas','Aset','Neraca']);
+assert.deepEqual(sectionTabs(adminSections.find(s=>s.id==='finance')!).map(t=>t.label), ['Neraca','Komisi & Pencairan','Laba Rugi','Biaya Operasional','Aset']);
 assert.equal(adminSections.some(section => section.id === 'finance'), true);
 assert.equal(activeAdminLink('/dashboard/periods')?.link.localPeriod, true);
 assert.equal(activeAdminLink('/dashboard/analytics-data')?.link.localPeriod, true);

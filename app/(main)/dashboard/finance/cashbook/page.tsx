@@ -1,2 +1,2 @@
-import {Cashbook} from '@/components/Cashbook';
-export default function Page(){return <Cashbook/>}
+import { redirect } from 'next/navigation';
+export default function Page(){redirect('/dashboard/finance/balance-sheet');}

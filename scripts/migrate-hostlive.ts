@@ -16,7 +16,7 @@ import {makeBackup,verifyArchive} from '../lib/backup-engine';
 import {readConfig,withBackupLock,archivePath} from '../lib/backup-store';
 import path from 'node:path';
 import { checkSchemaReadiness } from '../lib/schema-readiness';
-const VERSION='2026-12-11-live-attribution-v12';
+const VERSION='2026-12-11-bank-and-sample-assets-v13';
 async function main(){
  const db=process.env.DB_NAME;
  if(!db||!/^[a-zA-Z0-9_]{1,48}$/.test(db))throw Error('Set DB_NAME explicitly.');

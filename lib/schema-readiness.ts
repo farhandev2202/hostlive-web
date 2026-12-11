@@ -16,6 +16,7 @@ const requiredColumns: Record<string, string[]> = {
   auth_sessions: ['last_seen_at'],
   studios: ['archived', 'config_json', 'campaigns_json'],
   sessions: ['flexible_session'],
+  fixed_assets: ['supplier_sample_id'],
   month_report_status: ['snapshot_json'],
   tiktok_orders: ['store_name', 'raw_gmv', 'actual_session_id', 'actual_host_id'],
   affiliate_finance_orders: ['settled_at', 'qty', 'returned_qty'],

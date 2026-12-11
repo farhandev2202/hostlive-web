@@ -101,6 +101,33 @@ async function main() {
       await getPool().end();
     }
     assert.equal((await send('/api/health', {}, '')).status, 200);
+    await control.execute("INSERT INTO suppliers (id,name,address,created_at,updated_at) VALUES ('supplier-test','Supplier','',?,?)",[now,now]);
+    await control.execute(
+      `INSERT INTO supplier_samples (id,supplier_id,product,quantity,unit_price,ownership,received_date,created_at,updated_at)
+       VALUES ('owned-test','supplier-test','Holder',2,500,'owned','2026-10-01',?,?),
+              ('rented-test','supplier-test','Sewa',1,200,'rented','2026-10-01',?,?),
+              ('unvalued-test','supplier-test','Tanpa harga',1,NULL,'owned','2026-10-01',?,?)`,
+      [now,now,now,now,now,now],
+    );
+    const balance = async (date:string) => {
+      const result = await send('/api/admin/assets?date='+date);
+      assert.equal(result.status,200,await result.clone().text());
+      return result.json();
+    };
+    const bank=await json('/api/admin/assets','POST',{action:'position.save',date:'2026-10-31',cashBank:2000,debt:0,otherAssets:0,note:'',expectedUpdatedAt:null});
+    assert.equal(bank.status,200,await bank.clone().text());
+    const october=await balance('2026-10-31'), november=await balance('2026-11-01');
+    assert.equal(october.position.totalAssets,'3000');
+    assert.equal(november.position.totalAssets,null);
+    assert.equal(november.bank.cashBank,2000);
+    assert.equal(november.samples.length,2);
+    assert.equal(november.samples.find((sample:{id:string})=>sample.id==='unvalued-test').value,null);
+    const equipment=await json('/api/admin/assets','POST',{action:'asset.create',sampleId:'owned-test',name:'Holder',category:'equipment',location:'',acquiredDate:'2026-10-01',quantity:2,cost:1000,residual:0,lifeMonths:0,disposedDate:null,note:''});
+    assert.equal(equipment.status,200,await equipment.clone().text());
+    const linked=await balance('2026-10-31');
+    assert.equal(linked.sampleTotal,'0');
+    assert.equal(linked.position.totalAssets,'3000');
+
 
     const filename = 'orders.xlsx';
     const workbook = new ExcelJS.Workbook();

@@ -82,3 +82,8 @@ After building, run the local HTTP regression with `node --env-file=.env.local -
 ## Continuous studio hours and LIVE attribution (v12)
 
 Apply the additive maintenance migration after finishing open sessions and before activating this release. It adds nullable performer session and host references to operational LIVE orders. Existing linked orders and finalized snapshots retain their original attribution. Verify the Host start and stop flow, import, and host exports before ending maintenance.
+
+
+## Bank confirmation and supplier sample assets (v13)
+
+Apply the additive migration before activating this version. Existing cashbook entries remain archived. The balance sheet includes only bank amounts manually confirmed in the selected month. Earlier position records may contain cash and bank together, so those amounts are kept as legacy records rather than treated as bank confirmations. Owned supplier samples contribute quantity and valuation from the sample record. Linking a sample to an existing equipment record counts the equipment valuation once. Existing manual assets are never linked by name automatically.

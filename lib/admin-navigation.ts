@@ -20,12 +20,11 @@ export const adminSections: readonly AdminSection[] = [
     { href: '/dashboard/reports', label: 'Rekap bulanan', group: 'Laporan' },
   ] },
   { id: 'finance', label: 'Keuangan', links: [
-    { href: '/dashboard/finance', label: 'Komisi & saldo' },
+    { href: '/dashboard/finance/balance-sheet', label: 'Neraca' },
+    { href: '/dashboard/finance', label: 'Komisi & Pencairan' },
     { href: '/dashboard/finance/profit-loss', label: 'Laba Rugi' },
     { href: '/dashboard/finance/expenses', label: 'Biaya Operasional' },
-    { href: '/dashboard/finance/cashbook', label: 'Buku Kas' },
     { href: '/dashboard/finance/assets', label: 'Aset' },
-    { href: '/dashboard/finance/balance-sheet', label: 'Neraca' },
   ] },
   { id: 'suppliers', label: 'Supplier', links: [
     { href: '/dashboard/suppliers', label: 'Supplier', localPeriod: true },

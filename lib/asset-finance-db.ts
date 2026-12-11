@@ -1,4 +1,4 @@
-import {execute} from './db';
+import {execute,query} from './db';
 import {loadTikTokBalance,loadPendingCommission} from './tiktok-balance-db';
 import type {PoolConnection,RowDataPacket} from 'mysql2/promise';
 import {parsePosition,type PositionAnchor} from './financial-position';
@@ -7,6 +7,7 @@ import {assetTotals,calculateBalance,parseAsset,parseBalance,balanceKeys,type As
 export const assetSchema=[
  `CREATE TABLE IF NOT EXISTS fixed_assets (
  id CHAR(36) PRIMARY KEY, name VARCHAR(120) NOT NULL, category VARCHAR(32) NOT NULL, location VARCHAR(120) NOT NULL,
+ supplier_sample_id CHAR(36) NULL UNIQUE,
  acquired_date CHAR(10) NOT NULL, quantity INT UNSIGNED NOT NULL, cost BIGINT NOT NULL, residual BIGINT NOT NULL,
  life_months SMALLINT UNSIGNED NOT NULL, disposed_date CHAR(10) NULL, note VARCHAR(500) NOT NULL,
  created_at BIGINT NOT NULL, updated_at BIGINT NOT NULL,
@@ -18,11 +19,14 @@ export const assetSchema=[
  snapshot_date CHAR(10) PRIMARY KEY, balances_json JSON NOT NULL, created_at BIGINT NOT NULL, updated_at BIGINT NOT NULL
  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci`
 ];
-export async function ensureAssetFinanceTables(){for(const sql of assetSchema)await execute(sql)}
-export function mapAsset(r:RowDataPacket):AssetRecord{
+export async function ensureAssetFinanceTables(){for(const sql of assetSchema)await execute(sql);
+ const rows=await query<RowDataPacket>("SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='fixed_assets' AND COLUMN_NAME='supplier_sample_id'");
+ if(!rows.length)await execute('ALTER TABLE fixed_assets ADD COLUMN supplier_sample_id CHAR(36) NULL UNIQUE');
+}
+export function mapAsset(r:RowDataPacket):AssetRecord & {sampleId:string|null}{
  const a=parseAsset({name:r.name,category:r.category,location:r.location,acquiredDate:r.acquired_date,quantity:Number(r.quantity),cost:Number(r.cost),residual:Number(r.residual),lifeMonths:Number(r.life_months),disposedDate:r.disposed_date,note:r.note},'2099-12-31');
  if(!a)throw Error('Invalid stored asset');
- return {...a,id:String(r.id),updatedAt:Number(r.updated_at)};
+ return {...a,id:String(r.id),updatedAt:Number(r.updated_at),sampleId:r.supplier_sample_id??null};
 }
 export function snapshotJson(r:RowDataPacket):Record<string,unknown>{
  const raw=typeof r.balances_json==='string'?JSON.parse(r.balances_json):r.balances_json;

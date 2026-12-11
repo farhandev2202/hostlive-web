@@ -331,6 +331,7 @@ CREATE TABLE IF NOT EXISTS studio_work_rules (
 -- Asset register and independently entered balance snapshots
 CREATE TABLE IF NOT EXISTS fixed_assets (
  id CHAR(36) PRIMARY KEY, name VARCHAR(120) NOT NULL, category VARCHAR(32) NOT NULL, location VARCHAR(120) NOT NULL,
+ supplier_sample_id CHAR(36) NULL UNIQUE,
  acquired_date CHAR(10) NOT NULL, quantity INT UNSIGNED NOT NULL, cost BIGINT NOT NULL, residual BIGINT NOT NULL,
  life_months SMALLINT UNSIGNED NOT NULL, disposed_date CHAR(10) NULL, note VARCHAR(500) NOT NULL,
  created_at BIGINT NOT NULL, updated_at BIGINT NOT NULL,
